@@ -1,0 +1,101 @@
+{{define "layout"}}<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{if .PageTitle}}{{.PageTitle}} · OpenVPN Admin{{else}}OpenVPN Admin{{end}}</title>
+  <link rel="stylesheet" href="/public/app.css">
+  <script src="/public/app.js" defer></script>
+</head>
+<body>
+{{if eq .ActiveNav "login"}}
+  {{template "content" .}}
+{{else}}
+  <div class="shell">
+    <div class="page-grid">
+      <aside class="sidebar">
+        <div class="brand">
+          <div class="brand-badge">OV</div>
+          <div class="brand-copy">
+            <strong>OpenVPN Admin</strong><br>
+            <small>{{.Version}} · {{.DatabaseDriver}}</small>
+          </div>
+        </div>
+
+        {{if .CurrentUser}}
+        <div class="callout">
+          <div class="panel-header">
+            <div>
+              <div class="nav-label">当前账号</div>
+              <strong>{{.CurrentUser.DisplayName}}</strong>
+            </div>
+            <span class="status-pill {{statusTone (printf "%s" .CurrentUser.Status)}}">{{.CurrentUser.Role}}</span>
+          </div>
+          <div class="footer-note" style="margin-top: 6px;">最近登录：{{fmtTimePtr .CurrentUser.LastWebLoginAt}}</div>
+        </div>
+        {{end}}
+
+        <div>
+          <div class="nav-label">功能导航</div>
+          <ul class="nav-list">
+            {{if and .CurrentUser (eq (printf "%s" .CurrentUser.Role) "admin")}}
+            <li>
+              <a class="nav-link {{if eq .ActiveNav "dashboard"}}is-active{{end}}" href="/dashboard">
+                <span>运行总览</span>
+                <em>在线连接与安全指标</em>
+              </a>
+            </li>
+            <li>
+              <a class="nav-link {{if eq .ActiveNav "config"}}is-active{{end}}" href="/config">
+                <span>服务配置</span>
+                <em>参数编辑、Diff 与回滚</em>
+              </a>
+            </li>
+            <li>
+              <a class="nav-link {{if eq .ActiveNav "users"}}is-active{{end}}" href="/users">
+                <span>账号管理</span>
+                <em>用户生命周期与配置导出</em>
+              </a>
+            </li>
+            <li>
+              <a class="nav-link {{if eq .ActiveNav "audit"}}is-active{{end}}" href="/audit">
+                <span>审计与会话</span>
+                <em>操作时间线与在线踢线</em>
+              </a>
+            </li>
+            {{end}}
+            <li>
+              <a class="nav-link {{if eq .ActiveNav "me"}}is-active{{end}}" href="/me/profile">
+                <span>我的连接包</span>
+                <em>自助下载与密码修改</em>
+              </a>
+            </li>
+          </ul>
+        </div>
+
+        <div>
+          <div class="nav-label">实例摘要</div>
+          <div class="callout">
+            <div class="meta">实例名称：<strong>{{.InstanceName}}</strong></div>
+            <div class="meta" style="margin-top: 4px; word-break: break-all;">管理接口：{{.ManagementSocket}}</div>
+          </div>
+        </div>
+
+        <form method="post" action="/auth/logout">
+          <input type="hidden" name="csrfToken" value="{{.CSRFToken}}">
+          <button class="button button-ghost" style="width: 100%;" type="submit">安全退出</button>
+        </form>
+      </aside>
+
+      <main class="main">
+        {{range .Flashes}}
+        <div class="flash flash-{{.Type}}">{{.Message}}</div>
+        {{end}}
+        {{template "content" .}}
+      </main>
+    </div>
+  </div>
+{{end}}
+</body>
+</html>
+{{end}}

@@ -1,0 +1,145 @@
+{{define "content"}}
+<section class="hero panel">
+  <div class="hero-header">
+    <div>
+      <span class="badge">个人连接自助门户</span>
+      <h1>{{.CurrentUser.DisplayName}} ({{.CurrentUser.Username}})</h1>
+      <p>自助生成并下载专属 OpenVPN 客户端连接配置，查看连接状态或轮换个人连接口令。</p>
+    </div>
+    <div class="status-row">
+      <span class="status-pill {{statusTone (printf "%s" .CurrentUser.Status)}}">{{.CurrentUser.Status}}</span>
+      <span class="badge">角色 {{.CurrentUser.Role}}</span>
+    </div>
+  </div>
+</section>
+
+<div class="grid-two">
+  <section class="panel">
+    <div class="panel-header">
+      <div>
+        <h3 style="margin: 0;">账号安全与连接凭据</h3>
+        <div class="table-meta">修改密码后将自动同步至 VPN 认证节点</div>
+      </div>
+    </div>
+    <div class="kv-grid" style="margin-top: 14px;">
+      <div class="kv"><small>登录用户名</small><strong>{{.CurrentUser.Username}}</strong></div>
+      <div class="kv"><small>最近门户登录</small><strong>{{fmtTimePtr .CurrentUser.LastWebLoginAt}}</strong></div>
+      <div class="kv"><small>最近 VPN 登录</small><strong>{{fmtTimePtr .CurrentUser.LastVPNLoginAt}}</strong></div>
+      <div class="kv"><small>账号有效期</small><strong>{{fmtTimePtr .CurrentUser.ExpiresAt}}</strong></div>
+    </div>
+
+    <form method="post" action="/me/password" class="form-grid" style="margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--border);">
+      <input type="hidden" name="csrfToken" value="{{.CSRFToken}}">
+      <div class="field">
+        <label for="currentPassword">当前密码</label>
+        <input id="currentPassword" name="currentPassword" type="password" required autocomplete="current-password">
+      </div>
+      <div class="field">
+        <label for="newPassword">新密码 (至少 6 位)</label>
+        <input id="newPassword" name="newPassword" type="password" required autocomplete="new-password">
+      </div>
+      <div class="field is-full form-actions">
+        <button class="button button-ghost" type="submit">更新个人密码</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="form-card">
+    <div class="card-header">
+      <div>
+        <h3 style="margin: 0;">导出客户端连接包</h3>
+        <div class="table-meta">内置服务端 CA 与 TLS 控制通道静态密钥，导入客户端后输入账号密码即可连接</div>
+      </div>
+    </div>
+    <form method="post" action="/me/profile/generate" class="form-grid" style="margin-top: 16px;">
+      <input type="hidden" name="csrfToken" value="{{.CSRFToken}}">
+      <div class="field">
+        <label for="format">归档格式</label>
+        <select id="format" name="format">
+          <option value="inline_ovpn">inline_ovpn (单文件 .ovpn)</option>
+          <option value="zip">zip (含独立证书与说明包)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="remote">远端网关覆盖 (可选)</label>
+        <input id="remote" name="remote" type="text" placeholder="留空使用默认公网地址">
+      </div>
+      <div class="field is-full form-actions">
+        <button class="button button-primary" type="submit">生成最新客户端配置</button>
+      </div>
+    </form>
+  </section>
+</div>
+
+<div class="grid-two">
+  <section class="table-card">
+    <div class="card-header">
+      <div>
+        <h3 style="margin: 0;">我的历史配置包</h3>
+      </div>
+    </div>
+    <div class="table-wrap" style="margin-top: 12px;">
+      <table>
+        <thead>
+          <tr>
+            <th>格式</th>
+            <th>SHA-256 摘要前 12 位</th>
+            <th>生成时间</th>
+            <th>操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          {{if .Downloads}}
+            {{range .Downloads}}
+            <tr>
+              <td><strong>{{.Format}}</strong></td>
+              <td><code>{{slice .ArtifactHash 0 12}}</code></td>
+              <td>{{fmtTime .CreatedAt}}</td>
+              <td><a class="button button-small button-secondary" href="/me/profile/download/{{.ID}}">下载</a></td>
+            </tr>
+            {{end}}
+          {{else}}
+            <tr>
+              <td colspan="4"><div class="empty-state">尚未生成任何连接配置包</div></td>
+            </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="table-card">
+    <div class="card-header">
+      <div>
+        <h3 style="margin: 0;">当前活跃会话</h3>
+      </div>
+    </div>
+    <div class="table-wrap" style="margin-top: 12px;">
+      <table>
+        <thead>
+          <tr>
+            <th>来源地址</th>
+            <th>分配虚拟 IP</th>
+            <th>上线时间</th>
+          </tr>
+        </thead>
+        <tbody>
+          {{if .MySessions}}
+            {{range .MySessions}}
+            <tr>
+              <td>{{.RemoteAddress}}</td>
+              <td>{{.VirtualAddress}}</td>
+              <td>{{fmtTime .ConnectedAt}}</td>
+            </tr>
+            {{end}}
+          {{else}}
+            <tr>
+              <td colspan="3"><div class="empty-state">当前账号暂无活跃 VPN 连接</div></td>
+            </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+{{end}}

@@ -1,0 +1,128 @@
+{{define "content"}}
+<section class="hero panel">
+  <div class="hero-header">
+    <div>
+      <span class="badge">安全审计与在线会话</span>
+      <h1>追踪管理操作轨迹与活跃客户端隧道</h1>
+      <p>支持通过管理套接字按账号实时下发踢线指令，并完整留存登录、配置及账号变更审计日志。</p>
+    </div>
+    <div class="status-row">
+      <span class="badge">审计记录 {{len .AuditLogs}}</span>
+      <span class="badge">在线会话 {{len .OnlineSessions}}</span>
+    </div>
+  </div>
+</section>
+
+<div class="grid-two" id="sessions">
+  <section class="table-card">
+    <div class="card-header">
+      <div>
+        <h3 style="margin: 0;">在线 VPN 客户端</h3>
+        <div class="table-meta">支持对指定 Common Name / 用户名发起即时断开</div>
+      </div>
+    </div>
+    <div class="table-wrap" style="margin-top: 12px;">
+      <table>
+        <thead>
+          <tr>
+            <th>用户名</th>
+            <th>来源地址</th>
+            <th>虚拟地址</th>
+            <th>连接时间</th>
+            <th>流量 (收/发)</th>
+            <th>操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          {{if .OnlineSessions}}
+            {{range .OnlineSessions}}
+            <tr>
+              <td><strong>{{.Username}}</strong></td>
+              <td>{{.RemoteAddress}}</td>
+              <td>{{.VirtualAddress}}</td>
+              <td>{{fmtTime .ConnectedAt}}</td>
+              <td>{{bytesHuman .BytesIn}} / {{bytesHuman .BytesOut}}</td>
+              <td>
+                <form method="post" action="/audit/sessions/{{.Username}}/disconnect" data-confirm="确认立即断开 {{.Username}} 的当前连接？">
+                  <input type="hidden" name="csrfToken" value="{{$.CSRFToken}}">
+                  <button class="button button-small button-danger" type="submit">断开</button>
+                </form>
+              </td>
+            </tr>
+            {{end}}
+          {{else}}
+            <tr>
+              <td colspan="6"><div class="empty-state">当前没有活跃的在线 VPN 会话</div></td>
+            </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="table-card">
+    <div class="card-header">
+      <div>
+        <h3 style="margin: 0;">近期认证失败事件</h3>
+        <div class="table-meta">自动归集错误密码、禁用账号与过期登录尝试</div>
+      </div>
+    </div>
+    <div class="stacked-list" style="margin-top: 12px;">
+      {{if .AuthFailures}}
+        {{range .AuthFailures}}
+        <div class="callout">
+          <div class="status-row">
+            <strong>{{.ActorUsername}}</strong>
+            <span class="status-pill is-danger">{{.ActionType}}</span>
+          </div>
+          <div class="audit-meta" style="margin-top: 4px;">{{.Summary}} · 来源 {{.RemoteAddr}} · {{fmtTime .CreatedAt}}</div>
+        </div>
+        {{end}}
+      {{else}}
+        <div class="empty-state">近期无认证失败事件</div>
+      {{end}}
+    </div>
+  </section>
+</div>
+
+<section class="table-card">
+  <div class="card-header">
+    <div>
+      <h3 style="margin: 0;">操作审计时间线</h3>
+      <div class="table-meta">不可篡改记录操作者、目标对象、来源地址与变更摘要</div>
+    </div>
+  </div>
+  <div class="table-wrap" style="margin-top: 12px;">
+    <table>
+      <thead>
+        <tr>
+          <th>时间</th>
+          <th>操作者</th>
+          <th>动作类型</th>
+          <th>目标类型</th>
+          <th>来源地址</th>
+          <th>摘要</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{if .AuditLogs}}
+          {{range .AuditLogs}}
+          <tr>
+            <td>{{fmtTime .CreatedAt}}</td>
+            <td><strong>{{.ActorUsername}}</strong> <small>({{.ActorRole}})</small></td>
+            <td><span class="status-pill is-muted">{{.ActionType}}</span></td>
+            <td>{{.TargetType}}</td>
+            <td>{{.RemoteAddr}}</td>
+            <td>{{.Summary}}</td>
+          </tr>
+          {{end}}
+        {{else}}
+          <tr>
+            <td colspan="6"><div class="empty-state">暂无审计日志记录</div></td>
+          </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+</section>
+{{end}}

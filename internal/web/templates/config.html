@@ -1,0 +1,175 @@
+{{define "content"}}
+<section class="hero panel">
+  <div class="hero-header">
+    <div>
+      <span class="badge">OpenVPN 服务端配置</span>
+      <h1>可视化管理 `server.conf` 与版本回滚</h1>
+      <p>提交变更前自动执行参数合法性与危险钩子拦截校验，支持在线预览配置差异并保留历史快照。</p>
+    </div>
+    <div class="status-row">
+      <span class="status-pill {{statusTone .ValidationStatus}}">{{.ValidationMessage}}</span>
+      <span class="badge">当前版本 {{.Form.Version}}</span>
+    </div>
+  </div>
+</section>
+
+<div class="grid-two">
+  <section class="form-card">
+    <div class="card-header">
+      <div>
+        <h3 style="margin: 0;">核心网络与安全参数</h3>
+        <div class="table-meta">账号密码认证指令自动受控注入，防止误改断连</div>
+      </div>
+    </div>
+
+    <form method="post" action="/config/save" class="form-grid" style="margin-top: 16px;">
+      <input type="hidden" name="csrfToken" value="{{.CSRFToken}}">
+      <div class="field">
+        <label for="bindAddress">监听地址</label>
+        <input id="bindAddress" name="bindAddress" type="text" value="{{.Form.BindAddress}}">
+      </div>
+      <div class="field">
+        <label for="port">监听端口</label>
+        <input id="port" name="port" type="number" min="1" max="65535" value="{{.Form.Port}}">
+      </div>
+      <div class="field">
+        <label for="protocol">传输协议</label>
+        <select id="protocol" name="protocol">
+          <option value="udp" {{if eq .Form.Protocol "udp"}}selected{{end}}>udp</option>
+          <option value="tcp-server" {{if eq .Form.Protocol "tcp-server"}}selected{{end}}>tcp-server</option>
+          <option value="tcp" {{if eq .Form.Protocol "tcp"}}selected{{end}}>tcp</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="network">VPN 地址池 (IP 掩码)</label>
+        <input id="network" name="network" type="text" value="{{.Form.Network}}">
+      </div>
+      <div class="field">
+        <label for="dnsServers">推送 DNS (逗号分隔)</label>
+        <input id="dnsServers" name="dnsServers" type="text" value="{{.Form.DNSServers}}" placeholder="1.1.1.1,8.8.8.8">
+      </div>
+      <div class="field">
+        <label for="pushRoutes">推送子网路由 (逗号分隔)</label>
+        <input id="pushRoutes" name="pushRoutes" type="text" value="{{.Form.PushRoutes}}" placeholder="10.20.0.0 255.255.0.0">
+      </div>
+      <div class="field">
+        <label for="cipher">Data Ciphers</label>
+        <input id="cipher" name="cipher" type="text" value="{{.Form.DataCiphers}}">
+      </div>
+      <div class="field">
+        <label for="auth">HMAC 摘要算法</label>
+        <input id="auth" name="auth" type="text" value="{{.Form.Auth}}">
+      </div>
+      <div class="field">
+        <label for="ccdPath">CCD 目录路径</label>
+        <input id="ccdPath" name="ccdPath" type="text" value="{{.Form.CCDPath}}">
+      </div>
+      <div class="field">
+        <label for="logPath">运行日志路径</label>
+        <input id="logPath" name="logPath" type="text" value="{{.Form.LogPath}}">
+      </div>
+      <div class="field">
+        <label for="tlsMode">控制通道保护</label>
+        <select id="tlsMode" name="tlsMode">
+          <option value="tls-crypt" {{if eq .Form.TLSMode "tls-crypt"}}selected{{end}}>tls-crypt</option>
+          <option value="tls-auth" {{if eq .Form.TLSMode "tls-auth"}}selected{{end}}>tls-auth</option>
+          <option value="none" {{if eq .Form.TLSMode "none"}}selected{{end}}>none</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="keepalive">Keepalive (间隔 超时)</label>
+        <input id="keepalive" name="keepalive" type="text" value="{{.Form.Keepalive}}">
+      </div>
+
+      <div class="field is-full">
+        <label class="checkbox-row">
+          <input type="checkbox" name="redirectGateway" value="true" {{if .Form.RedirectGateway}}checked{{end}}>
+          <span>向客户端推送默认网关重定向 (`redirect-gateway def1 bypass-dhcp`)</span>
+        </label>
+      </div>
+
+      <div class="field is-full">
+        <label for="rawExtra">附加原始指令 (禁止外部脚本钩子)</label>
+        <textarea id="rawExtra" name="rawExtra" placeholder="例如 explicit-exit-notify 1">{{.Form.RawExtra}}</textarea>
+      </div>
+
+      <div class="field is-full form-actions">
+        <button class="button button-secondary" type="submit" formaction="/config/preview">预览 Diff</button>
+        <button class="button button-ghost" type="submit">保存草稿</button>
+        <button class="button button-primary" type="submit" formaction="/config/apply">保存并标记应用</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="table-card">
+    <div class="card-header">
+      <div>
+        <h3 style="margin: 0;">配置变更 Diff 预览</h3>
+        <div class="table-meta">核对与当前磁盘 `server.conf` 的逐行差异</div>
+      </div>
+    </div>
+    {{if .DiffText}}
+    <div class="diff-box" style="margin-top: 16px;">
+      <pre data-diff-viewer>{{.DiffText}}</pre>
+    </div>
+    {{else}}
+    <div class="empty-state">
+      <strong>尚未生成预览差异</strong>
+      <p>修改左侧参数后点击「预览 Diff」查看完整增删对比。</p>
+    </div>
+    {{end}}
+  </section>
+</div>
+
+<section class="table-card">
+  <div class="card-header">
+    <div>
+      <h3 style="margin: 0;">历史配置版本</h3>
+      <div class="table-meta">自动按保留策略清理旧备份，支持一键回退</div>
+    </div>
+  </div>
+  <div class="table-wrap" style="margin-top: 12px;">
+    <table>
+      <thead>
+        <tr>
+          <th>版本号</th>
+          <th>变更摘要</th>
+          <th>操作人</th>
+          <th>保存时间</th>
+          <th>状态</th>
+          <th>操作</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{if .Versions}}
+          {{range .Versions}}
+          <tr>
+            <td><strong>v{{.VersionNo}}</strong></td>
+            <td>{{.DiffSummary}}</td>
+            <td>{{.CreatedBy}}</td>
+            <td>{{fmtTime .CreatedAt}}</td>
+            <td>
+              {{if .Applied}}
+              <span class="status-pill is-up">applied</span>
+              {{else}}
+              <span class="status-pill is-warning">draft</span>
+              {{end}}
+            </td>
+            <td>
+              <form method="post" action="/config/rollback/{{.ID}}" data-confirm="确认将 server.conf 回滚至版本 v{{.VersionNo}}？">
+                <input type="hidden" name="csrfToken" value="{{$.CSRFToken}}">
+                <button class="button button-small button-ghost" type="submit">回滚到此版本</button>
+              </form>
+            </td>
+          </tr>
+          {{end}}
+        {{else}}
+          <tr>
+            <td colspan="6"><div class="empty-state">暂无保存的配置历史记录</div></td>
+          </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+</section>
+{{end}}

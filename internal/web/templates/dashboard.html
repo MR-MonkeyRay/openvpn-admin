@@ -1,0 +1,153 @@
+{{define "content"}}
+<section class="hero panel">
+  <div class="hero-header">
+    <div>
+      <span class="badge">管理员运行总览</span>
+      <h1>{{.Dashboard.ServiceName}}</h1>
+      <p>实时聚合 OpenVPN 在线会话、数据库引擎状态、最近配置快照与安全审计事件。</p>
+    </div>
+    <div class="status-row">
+      <span class="status-pill {{statusTone .Dashboard.ServiceState}}">{{.Dashboard.ServiceState}}</span>
+      <span class="badge">配置 {{.Dashboard.ConfigForm.Version}}</span>
+    </div>
+  </div>
+</section>
+
+<section class="metric-grid">
+  <article class="metric">
+    <div class="stat-label">在线 VPN 会话</div>
+    <div class="metric-value">{{.Dashboard.OnlineCount}}</div>
+    <div class="meta">通过管理套接字与状态日志采集</div>
+  </article>
+  <article class="metric">
+    <div class="stat-label">启用用户数</div>
+    <div class="metric-value">{{.Dashboard.EnabledUsers}}</div>
+    <div class="meta">含管理员与活跃 VPN 用户</div>
+  </article>
+  <article class="metric">
+    <div class="stat-label">24h 认证失败</div>
+    <div class="metric-value">{{.Dashboard.FailedAuthCount24h}}</div>
+    <div class="meta">识别异常口令尝试与过期连接</div>
+  </article>
+  <article class="metric">
+    <div class="stat-label">可回滚配置版本</div>
+    <div class="metric-value">{{.Dashboard.RollbackReadyCount}}</div>
+    <div class="meta">数据库后端：{{.Dashboard.DatabaseDriver}}</div>
+  </article>
+</section>
+
+<div class="grid-two">
+  <section class="panel">
+    <div class="panel-header">
+      <div>
+        <h3 style="margin: 0;">服务与网络摘要</h3>
+        <div class="table-meta">最近应用时间：{{fmtTimePtr .Dashboard.LastAppliedAt}}</div>
+      </div>
+      <div class="inline-actions">
+        <a class="button button-secondary button-small" href="/config">管理配置</a>
+        <a class="button button-ghost button-small" href="/users">管理用户</a>
+      </div>
+    </div>
+    <div class="kv-grid" style="margin-top: 16px;">
+      <div class="kv"><small>监听地址</small><strong>{{.Dashboard.ConfigForm.BindAddress}}</strong></div>
+      <div class="kv"><small>协议 / 端口</small><strong>{{.Dashboard.ConfigForm.Protocol}} / {{.Dashboard.ConfigForm.Port}}</strong></div>
+      <div class="kv"><small>虚拟子网</small><strong>{{.Dashboard.ConfigForm.Network}}</strong></div>
+      <div class="kv"><small>TLS 保护模式</small><strong>{{.Dashboard.ConfigForm.TLSMode}}</strong></div>
+      <div class="kv"><small>数据通道算法</small><strong>{{.Dashboard.ConfigForm.DataCiphers}}</strong></div>
+      <div class="kv"><small>CCD 目录</small><strong>{{.Dashboard.ConfigForm.CCDPath}}</strong></div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-header">
+      <div>
+        <h3 style="margin: 0;">安全与运行提醒</h3>
+        <div class="table-meta">自动检测潜在配置与认证异常</div>
+      </div>
+    </div>
+    {{if .Dashboard.Alerts}}
+    <div class="stacked-list" style="margin-top: 14px;">
+      {{range .Dashboard.Alerts}}
+      <div class="callout">
+        <div class="status-row">
+          <strong>{{.Title}}</strong>
+          <span class="status-pill {{statusTone .Level}}">{{.Level}}</span>
+        </div>
+        <div class="hint" style="margin-top: 6px;">{{.Message}}</div>
+      </div>
+      {{end}}
+    </div>
+    {{else}}
+    <div class="empty-state">
+      <strong>当前运行状态健康</strong>
+      <p>未检测到高频认证失败或不安全配置告警。</p>
+    </div>
+    {{end}}
+  </section>
+</div>
+
+<div class="grid-two">
+  <section class="table-card">
+    <div class="card-header">
+      <div>
+        <h3 style="margin: 0;">当前在线连接</h3>
+        <div class="table-meta">支持前往审计页按账号即时断开连接</div>
+      </div>
+      <a class="button button-ghost button-small" href="/audit">会话管理</a>
+    </div>
+    <div class="table-wrap" style="margin-top: 12px;">
+      <table>
+        <thead>
+          <tr>
+            <th>账号</th>
+            <th>来源地址</th>
+            <th>虚拟 IP</th>
+            <th>流量 (收/发)</th>
+          </tr>
+        </thead>
+        <tbody>
+          {{if .Dashboard.OnlineSessions}}
+            {{range .Dashboard.OnlineSessions}}
+            <tr>
+              <td><strong>{{.Username}}</strong></td>
+              <td>{{.RemoteAddress}}</td>
+              <td>{{.VirtualAddress}}</td>
+              <td>{{bytesHuman .BytesIn}} / {{bytesHuman .BytesOut}}</td>
+            </tr>
+            {{end}}
+          {{else}}
+            <tr>
+              <td colspan="4"><div class="empty-state">当前无活跃 VPN 客户端连接</div></td>
+            </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="table-card">
+    <div class="card-header">
+      <div>
+        <h3 style="margin: 0;">最近审计动态</h3>
+        <div class="table-meta">记录关键管理与认证事件</div>
+      </div>
+      <a class="button button-ghost button-small" href="/audit">全部日志</a>
+    </div>
+    <div class="stacked-list" style="margin-top: 12px;">
+      {{if .Dashboard.RecentAuditLogs}}
+        {{range .Dashboard.RecentAuditLogs}}
+        <div class="callout">
+          <div class="status-row">
+            <strong>{{.Summary}}</strong>
+            <span class="meta">{{fmtTime .CreatedAt}}</span>
+          </div>
+          <div class="audit-meta" style="margin-top: 4px;">{{.ActorUsername}} ({{.ActorRole}}) · {{.ActionType}}</div>
+        </div>
+        {{end}}
+      {{else}}
+        <div class="empty-state">尚无操作审计记录</div>
+      {{end}}
+    </div>
+  </section>
+</div>
+{{end}}

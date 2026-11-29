@@ -214,7 +214,7 @@ func Default() Config {
 			LoginRateLimitRPS:      2.0,
 			LoginRateLimitBurst:    10,
 			BootstrapAdminUsername: "admin",
-			BootstrapAdminPassword: "admin",
+			BootstrapAdminPassword: "admin123456",
 		},
 		OpenVPN: OpenVPNConfig{
 			InstanceName:         "server",
@@ -495,7 +495,7 @@ func (c Config) ValidateProduction() error {
 	}
 
 	adminPass := strings.TrimSpace(c.Security.BootstrapAdminPassword)
-	if len(adminPass) < 8 || adminPass == "admin" || adminPass == "change-me-now" {
+	if len(adminPass) < 8 || adminPass == "admin" || adminPass == "admin123456" || adminPass == "change-me-now" {
 		return errors.New("production requires a non-default security.bootstrap_admin_password (INIT_ADMIN_PASSWORD) of at least 8 characters")
 	}
 

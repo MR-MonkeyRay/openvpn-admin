@@ -1,0 +1,171 @@
+{{define "content"}}
+<section class="hero panel">
+  <div class="hero-header">
+    <div>
+      <span class="badge">统一账号中心</span>
+      <h1>维护 Web 控制台与 OpenVPN 客户端用户</h1>
+      <p>所有密码修改与启停状态变更将实时事务同步至主数据库与只读认证缓存 `auth-cache.db`。</p>
+    </div>
+    <div class="status-row">
+      <span class="badge">活跃与停用账号 {{len .Users}}</span>
+    </div>
+  </div>
+</section>
+
+<div class="grid-two">
+  <section class="form-card">
+    <div class="card-header">
+      <div>
+        <h3 style="margin: 0;">{{if .SelectedUser}}编辑账号：{{.SelectedUser.Username}}{{else}}新建账号{{end}}</h3>
+        <div class="table-meta">支持角色授权、有效期控制与密码重置</div>
+      </div>
+      {{if .SelectedUser}}
+      <a class="button button-ghost button-small" href="/users">切换为新建</a>
+      {{end}}
+    </div>
+
+    <form method="post" action="{{if .SelectedUser}}/users/{{.SelectedUser.ID}}{{else}}/users{{end}}" class="form-grid" style="margin-top: 16px;">
+      <input type="hidden" name="csrfToken" value="{{.CSRFToken}}">
+      <div class="field">
+        <label for="username">用户名</label>
+        <input id="username" type="text" name="username" {{if .SelectedUser}}readonly{{else}}required{{end}} value="{{if .SelectedUser}}{{.SelectedUser.Username}}{{end}}" placeholder="例如 alice">
+      </div>
+      <div class="field">
+        <label for="displayName">显示名称</label>
+        <input id="displayName" type="text" name="displayName" value="{{if .SelectedUser}}{{.SelectedUser.DisplayName}}{{end}}" placeholder="例如 Alice Chen">
+      </div>
+      <div class="field">
+        <label for="role">角色权限</label>
+        <select id="role" name="role">
+          <option value="user" {{if and .SelectedUser (eq (printf "%s" .SelectedUser.Role) "user")}}selected{{end}}>user (普通 VPN 用户)</option>
+          <option value="admin" {{if and .SelectedUser (eq (printf "%s" .SelectedUser.Role) "admin")}}selected{{end}}>admin (系统管理员)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="status">账号状态</label>
+        <select id="status" name="status">
+          <option value="active" {{if and .SelectedUser (eq (printf "%s" .SelectedUser.Status) "active")}}selected{{end}}>active (正常启用)</option>
+          <option value="disabled" {{if and .SelectedUser (eq (printf "%s" .SelectedUser.Status) "disabled")}}selected{{end}}>disabled (禁止认证)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="password">{{if .SelectedUser}}新密码 (留空不修改){{else}}初始密码 (至少 6 位){{end}}</label>
+        <input id="password" type="password" name="password" {{if not .SelectedUser}}required{{end}} placeholder="{{if .SelectedUser}}留空保持原密码{{else}}输入初始连接密码{{end}}">
+      </div>
+      <div class="field">
+        <label for="expiresAt">账号到期时间 (UTC, 可选)</label>
+        <input id="expiresAt" type="datetime-local" name="expiresAt" value="{{if .SelectedUser}}{{fmtTimeInput .SelectedUser.ExpiresAt}}{{end}}">
+      </div>
+      <div class="field is-full">
+        <label for="note">备注说明</label>
+        <textarea id="note" name="note" style="min-height: 76px;" placeholder="部门、用途或审批单号">{{if .SelectedUser}}{{.SelectedUser.Note}}{{end}}</textarea>
+      </div>
+      <div class="field is-full form-actions">
+        <button class="button button-primary" type="submit">{{if .SelectedUser}}保存变更{{else}}创建账号{{end}}</button>
+        {{if .SelectedUser}}
+        <button class="button button-secondary" type="submit" formaction="/users/{{.SelectedUser.ID}}/reset-password">仅重置密码</button>
+        {{end}}
+      </div>
+    </form>
+  </section>
+
+  <section class="table-card">
+    <div class="card-header">
+      <div>
+        <h3 style="margin: 0;">最近生成的客户端配置包</h3>
+        <div class="table-meta">支持内联 `.ovpn` 与完整 `.zip` 归档下载</div>
+      </div>
+    </div>
+    <div class="table-wrap" style="margin-top: 12px;">
+      <table>
+        <thead>
+          <tr>
+            <th>所属用户</th>
+            <th>格式</th>
+            <th>生成时间</th>
+            <th>下载状态</th>
+            <th>操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          {{if .Exports}}
+            {{range .Exports}}
+            <tr>
+              <td><strong>{{.Username}}</strong></td>
+              <td>{{.Format}}</td>
+              <td>{{fmtTime .CreatedAt}}</td>
+              <td>{{if .DownloadedAt}}已下载{{else}}未下载{{end}}</td>
+              <td><a class="button button-small button-ghost" href="/profiles/{{.ID}}/download">下载</a></td>
+            </tr>
+            {{end}}
+          {{else}}
+            <tr>
+              <td colspan="5"><div class="empty-state">暂无客户端配置包导出记录</div></td>
+            </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+
+<section class="table-card">
+  <div class="card-header">
+    <div>
+      <h3 style="margin: 0;">账号列表</h3>
+      <div class="table-meta">禁用或删除账号会立即吊销其 Web 会话并同步拒绝新 VPN 握手</div>
+    </div>
+    <div style="min-width: 240px;">
+      <input type="search" data-user-filter placeholder="搜索用户名、姓名或角色...">
+    </div>
+  </div>
+
+  {{if .Users}}
+  <div class="user-card-list" style="margin-top: 16px;">
+    {{range .Users}}
+    <article class="user-card" data-user-card data-user-search="{{.Username}} {{.DisplayName}} {{.Role}} {{.Status}} {{.Note}}">
+      <div class="panel-header">
+        <div>
+          <strong>{{.DisplayName}}</strong>
+          <div class="meta">{{.Username}} · 角色 {{.Role}} {{if .Note}}· {{.Note}}{{end}}</div>
+        </div>
+        <span class="status-pill {{statusTone (printf "%s" .Status)}}">{{.Status}}</span>
+      </div>
+      <div class="kv-grid" style="margin-top: 12px;">
+        <div class="kv"><small>最近 Web 登录</small><strong>{{fmtTimePtr .LastWebLoginAt}}</strong></div>
+        <div class="kv"><small>最近 VPN 登录</small><strong>{{fmtTimePtr .LastVPNLoginAt}}</strong></div>
+        <div class="kv"><small>最近配置下载</small><strong>{{fmtTimePtr .LastProfileDownloadAt}}</strong></div>
+        <div class="kv"><small>到期时间</small><strong>{{fmtTimePtr .ExpiresAt}}</strong></div>
+      </div>
+      <div class="row-actions" style="justify-content: flex-start; margin-top: 14px;">
+        <a class="button button-small button-ghost" href="/users?selected={{.ID}}">编辑</a>
+        <form method="post" action="/users/{{.ID}}/profiles">
+          <input type="hidden" name="csrfToken" value="{{$.CSRFToken}}">
+          <input type="hidden" name="format" value="inline_ovpn">
+          <button class="button button-small button-secondary" type="submit">生成 .ovpn</button>
+        </form>
+        <form method="post" action="/users/{{.ID}}/profiles">
+          <input type="hidden" name="csrfToken" value="{{$.CSRFToken}}">
+          <input type="hidden" name="format" value="zip">
+          <button class="button button-small button-ghost" type="submit">生成 .zip</button>
+        </form>
+        {{if eq (printf "%s" .Status) "active"}}
+        <form method="post" action="/users/{{.ID}}/disable" data-confirm="确认禁用账号 {{.Username}}？">
+          <input type="hidden" name="csrfToken" value="{{$.CSRFToken}}">
+          <button class="button button-small button-danger" type="submit">禁用</button>
+        </form>
+        {{else}}
+        <form method="post" action="/users/{{.ID}}/enable">
+          <input type="hidden" name="csrfToken" value="{{$.CSRFToken}}">
+          <button class="button button-small button-secondary" type="submit">启用</button>
+        </form>
+        {{end}}
+      </div>
+    </article>
+    {{end}}
+  </div>
+  {{else}}
+  <div class="empty-state">暂无用户记录</div>
+  {{end}}
+</section>
+{{end}}
