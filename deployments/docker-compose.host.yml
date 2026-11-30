@@ -1,25 +1,27 @@
 name: openvpn-admin-host
 
-# 宿主机已部署 OpenVPN 场景的仅管理面板容器编排：
-#   docker compose -f deployments/docker-compose.host.yml up -d --build
+# 宿主机已部署 OpenVPN 场景的仅管理面板容器编排（直接拉取 GHCR 镜像，无本地 build，应用数据采用相对路径挂载）
+# 快速启动步骤（在 deployments/ 目录下执行）：
+#   mkdir -p data/admin data/logs
+#   cp configs/config.example.yaml configs/config.yaml
+#   chown -R 1000:1000 data/admin data/logs
+#   docker compose -f docker-compose.host.yml up -d
 
 services:
   openvpn-admin:
     image: ghcr.io/mr-monkeyray/openvpn-admin:latest
-    build:
-      context: ..
-      dockerfile: build/package/Dockerfile.admin
+    pull_policy: always
+    user: "1000:1000"
     restart: unless-stopped
-    env_file:
-      - ../.env
     ports:
       - "${APP_PORT:-3000}:3000"
     volumes:
+      - ./configs/config.yaml:/etc/openvpn-admin/config.yaml:ro
+      - ./data/admin:/app/data
+      - ./data/logs:/app/logs
       - ${HOST_OPENVPN_SERVER_DIR:-/etc/openvpn/server}:/mnt/openvpn/server
       - ${HOST_OPENVPN_SCRIPTS_DIR:-/etc/openvpn/scripts}:/mnt/openvpn/scripts
       - ${HOST_OPENVPN_RUN_DIR:-/run/openvpn}:/mnt/openvpn/run
-      - ${HOST_APP_DATA_DIR:-/var/lib/openvpn-admin}:/app/data
-      - ${HOST_APP_LOG_DIR:-/var/log/openvpn-admin}:/app/logs
       - ${HOST_WRAPPER_PATH:-/usr/local/bin/openvpn-admin-wrapper}:/usr/local/bin/openvpn-admin-wrapper:ro
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -28,3 +30,4 @@ services:
       - /tmp
     security_opt:
       - no-new-privileges:true
+    command: ["-config", "/etc/openvpn-admin/config.yaml"]

@@ -4,16 +4,17 @@ dist/
 coverage.out
 coverage.html
 
-# Runtime state and local configuration
+# Runtime state and local deployment configuration
 data/
 logs/
+deployments/data/
+deployments/configs/config.yaml
 *.db
 *.db-shm
 *.db-wal
 *.ovpn
 *.zip
 .env
-deployments/configs/config.yaml
 
 # Editor and OS files
 .DS_Store

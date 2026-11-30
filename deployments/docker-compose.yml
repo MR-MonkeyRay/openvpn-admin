@@ -1,9 +1,18 @@
 name: openvpn-admin
 
-# 默认一体化容器编排：
-#   - 默认启动 openvpn + openvpn-admin（默认使用内置 SQLite，开箱即用）
-#   - 如需启用容器化 MySQL 5.7 数据库：
-#       DB_DRIVER=mysql docker compose -f deployments/docker-compose.yml --profile mysql up -d
+# 自包含生产部署编排文件（直接拉取 GitHub Container Registry 官方多架构镜像，无需本地 build）
+# - 挂载规范：全部采用当前 deployments/ 目录下的相对路径挂载，不使用 Docker 命名数据卷（volumes）
+# - 权限规范：openvpn-admin 默认强制以非特权用户 "1000:1000" 运行
+#
+# 快速启动步骤（在 deployments/ 目录下执行）：
+#   mkdir -p data/admin data/logs data/openvpn/server data/openvpn/scripts data/openvpn/run
+#   cp configs/config.example.yaml configs/config.yaml
+#   chown -R 1000:1000 data/admin data/logs
+#   docker compose up -d openvpn openvpn-admin
+#
+# 如需启用容器化 MySQL 5.7（将 configs/config.yaml 中 database.driver 改为 "mysql"）：
+#   mkdir -p data/mysql
+#   docker compose --profile mysql up -d
 
 services:
   mysql:
@@ -22,7 +31,7 @@ services:
       MYSQL_USER: "${MYSQL_USER:-openvpn_admin}"
       MYSQL_PASSWORD: "${MYSQL_PASSWORD:-change_me_strong_db_password}"
     volumes:
-      - mysql_data:/var/lib/mysql
+      - ./data/mysql:/var/lib/mysql
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-u", "root", "-p${MYSQL_ROOT_PASSWORD:-change_me_strong_root_password}"]
       interval: 10s
@@ -32,13 +41,15 @@ services:
 
   openvpn:
     image: ghcr.io/mr-monkeyray/openvpn-admin-openvpn:latest
-    build:
-      context: ..
-      dockerfile: build/package/Dockerfile.openvpn
+    pull_policy: always
     restart: unless-stopped
-    env_file:
-      - ../.env
     environment:
+      APP_GID: "1000"
+      OVPN_PORT: "${OVPN_PORT:-1194}"
+      OVPN_PROTO: "${OVPN_PROTO:-udp}"
+      OVPN_AUTO_INIT: "${OVPN_AUTO_INIT:-true}"
+      OVPN_ENABLE_NAT: "${OVPN_ENABLE_NAT:-true}"
+      OVPN_SERVER_NETWORK: "${OVPN_SERVER_NETWORK:-10.8.0.0 255.255.255.0}"
       OVPN_SERVER_CONF_PATH: /etc/openvpn/server/server.conf
       AUTH_CACHE_DB_PATH: /var/lib/openvpn-admin/auth-cache.db
     cap_add:
@@ -48,10 +59,10 @@ services:
     ports:
       - "${OVPN_PORT:-1194}:${OVPN_PORT:-1194}/${OVPN_PROTO:-udp}"
     volumes:
-      - openvpn_server:/etc/openvpn/server
-      - openvpn_scripts:/etc/openvpn/scripts
-      - openvpn_run:/run/openvpn
-      - app_data:/var/lib/openvpn-admin:ro
+      - ./data/openvpn/server:/etc/openvpn/server
+      - ./data/openvpn/scripts:/etc/openvpn/scripts
+      - ./data/openvpn/run:/run/openvpn
+      - ./data/admin:/var/lib/openvpn-admin:ro
     healthcheck:
       test: ["CMD-SHELL", "test -S /run/openvpn/server-management.sock && pgrep openvpn >/dev/null"]
       interval: 30s
@@ -61,33 +72,26 @@ services:
 
   openvpn-admin:
     image: ghcr.io/mr-monkeyray/openvpn-admin:latest
-    build:
-      context: ..
-      dockerfile: build/package/Dockerfile.admin
+    pull_policy: always
+    user: "1000:1000"
     restart: unless-stopped
-    env_file:
-      - ../.env
     depends_on:
       openvpn:
         condition: service_started
     ports:
       - "${APP_PORT:-3000}:3000"
     volumes:
-      - openvpn_server:/mnt/openvpn/server
-      - openvpn_scripts:/mnt/openvpn/scripts
-      - openvpn_run:/mnt/openvpn/run
-      - app_data:/app/data
-      - app_logs:/app/logs
+      - ./configs/config.yaml:/etc/openvpn-admin/config.yaml:ro
+      - ./data/openvpn/server:/mnt/openvpn/server
+      - ./data/openvpn/scripts:/mnt/openvpn/scripts
+      - ./data/openvpn/run:/mnt/openvpn/run
+      - ./data/admin:/app/data
+      - ./data/logs:/app/logs
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     read_only: true
     tmpfs:
       - /tmp
     security_opt:
       - no-new-privileges:true
-
-volumes:
-  mysql_data:
-  openvpn_server:
-  openvpn_scripts:
-  openvpn_run:
-  app_data:
-  app_logs:
+    command: ["-config", "/etc/openvpn-admin/config.yaml"]

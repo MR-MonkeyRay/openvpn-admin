@@ -1,9 +1,10 @@
 # Copyright 2026 OpenVPN Admin Authors
 # SPDX-License-Identifier: MIT
 
-.PHONY: all fmt fmt-check vet lint test build package images preflight healthcheck clean
+.PHONY: all fmt fmt-check vet lint test build package images preflight healthcheck deploy-init compose-up compose-down clean
 
 GO ?= go
+COMPOSE_FILE := deployments/docker-compose.yml
 RACE_FLAG := $(shell [ "$$($(GO) env CGO_ENABLED)" = "1" ] && echo "-race")
 
 all: lint test build
@@ -39,10 +40,21 @@ images:
 	./build/build.sh images
 
 preflight: build
-	./bin/openvpn-admin -preflight
+	./bin/openvpn-admin -config deployments/configs/config.example.yaml -preflight
 
 healthcheck: build
 	./bin/openvpn-admin -healthcheck
+
+deploy-init:
+	mkdir -p deployments/data/admin deployments/data/logs \
+		deployments/data/openvpn/server deployments/data/openvpn/scripts deployments/data/openvpn/run
+	[ -f deployments/configs/config.yaml ] || cp deployments/configs/config.example.yaml deployments/configs/config.yaml
+
+compose-up: deploy-init
+	docker compose -f $(COMPOSE_FILE) up -d openvpn openvpn-admin
+
+compose-down:
+	docker compose -f $(COMPOSE_FILE) down
 
 clean:
 	rm -rf bin dist coverage.out coverage.html

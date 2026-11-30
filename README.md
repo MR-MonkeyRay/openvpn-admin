@@ -10,11 +10,12 @@
 
 ## 核心特性
 
-- **零外部运行时依赖的单二进制架构**：采用 Go `embed.FS` 将服务端 HTML5 控制台模板与静态资源内嵌编译，搭配独立静态认证器 `openvpn-auth-verify`，无需在 OpenVPN 容器内安装 Node.js 或外部解释器，完美支持 `linux/amd64` 与 `linux/arm64` 多架构及只读根文件系统（`read_only: true`、`USER 1000:1000`）。
+- **零外部运行时依赖的单二进制架构**：采用 Go `embed.FS` 将服务端 HTML5 控制台模板与静态资源内嵌编译，搭配独立静态认证器 `openvpn-auth-verify`，无需在 OpenVPN 容器内安装 Node.js 或外部解释器，原生支持 `linux/amd64` 与 `linux/arm64` 多架构及只读根文件系统（`read_only: true`、`USER 1000:1000`）。
+- **纯 GHCR 官方镜像与相对目录自包含部署**：`deployments/` 下的编排文件直接拉取推送至 GitHub Container Registry（`ghcr.io/mr-monkeyray/*`）的多架构镜像，无需在生产机执行本地 `build`；所有持久化数据与配置统一挂载在 `deployments/` 相对目录下，完全不使用 Docker 命名数据卷（`volumes`）。
 - **原生 SQLite 与 MySQL 5.7+ 双数据库引擎**：
   - 默认内置纯 Go `SQLite`（WAL 日志、事务串行化），单机零依赖开箱即用；
   - 完整兼容 **MySQL 5.7+**（遵循 `utf8mb4` 767 字节安全索引前缀、`ROW_FORMAT=DYNAMIC`、`STRICT_TRANS_TABLES,NO_ZERO_DATE` 严格模式、`mysql_native_password` 认证及 `ON DUPLICATE KEY UPDATE col = VALUES(col)` 幂等语法）。
-- **统一高强度凭据与只读认证快照**：Web 门户与 OpenVPN `auth-user-pass-verify (via-file)` 共享 Argon2id 密码哈希；不论主库选用 SQLite 还是 MySQL 5.7，均可自动实时维护只读 `auth-cache.db` 快照或直接连接 MySQL 5.7 校验。
+- **统一高强度凭据与只读认证快照**：Web 门户与 OpenVPN `auth-user-pass-verify (via-file)` 共享 Argon2id 密码哈希；不论主库选用 SQLite 还是 MySQL 5.7，均可自动实时维护只读 `auth-cache.db` 快照或直连 MySQL 5.7 校验。
 - **安全的配置生命周期与实时管控**：支持在线编辑 `server.conf`、危险脚本钩子拦截、LCS 逐行 Diff 预览、原子文件替换与历史版本一键回滚；支持解析 OpenVPN 状态日志（v1/v2/v3）并通过 Unix 管理套接字实时查询会话与定向踢线。
 - **内联证书 `.ovpn` 与 `.zip` 客户端自助分发**：普通用户可登录自助门户轮换个人密码，并按需导出内联 `<ca>` / `<tls-crypt>` 的单文件 `.ovpn` 或完整 `.zip` 连接归档包。
 
@@ -33,7 +34,7 @@ openvpn-admin/
 ├── cmd/
 │   ├── openvpn-admin/             # Web 控制台与 REST 服务主入口 (-config/-preflight/-healthcheck)
 │   └── openvpn-auth-verify/       # OpenVPN via-file 静态外部认证器 (标准 sysexits 退出码)
-├── deployments/
+├── deployments/                   # 自包含纯部署目录（直接拉取 GHCR 镜像，相对目录挂载，零命名卷）
 │   ├── configs/config.example.yaml# 严格 KnownFields 与非 null 校验的中文注释配置模板
 │   ├── docker-compose.yml         # 默认一体化部署编排（含可选 --profile mysql 启动 MySQL 5.7）
 │   ├── docker-compose.host.yml    # 宿主机已有 OpenVPN 场景的独立管理面板编排
@@ -56,55 +57,67 @@ openvpn-admin/
 ├── scripts/
 │   ├── mysql57-init.sql           # MySQL 5.7 建库、字符集与最小权限账号初始化脚本
 │   └── openvpn-admin-wrapper.sh   # 宿主机 systemd / openvpn --test-parse 受控包装脚本
-├── .env.example                   # 环境变量配置模板
+├── .env.example                   # 环境变量覆盖示例
 ├── Makefile                       # 代码格式化校验、静态检查、测试与构建快捷入口
 └── VERSION                        # 语义化版本管理文件（单一事实源，当前 v0.2.0）
 ```
 
 ## 快速部署
 
+`deployments/docker-compose.yml` 直接拉取 GitHub Container Registry 官方镜像（`ghcr.io/mr-monkeyray/openvpn-admin` 与 `ghcr.io/mr-monkeyray/openvpn-admin-openvpn`），无需本地编译，所有数据文件均存放在 `deployments/data/` 相对目录中：
+
 ### 模式一：默认一体化 Docker 部署（内置 SQLite）
 
-适合全新 Linux 主机一键同时启动 `openvpn` 与 `openvpn-admin`：
-
 ```bash
-cp .env.example .env
-# 编辑 .env：修改 APP_BASE_URL、SESSION_SECRET、INIT_ADMIN_PASSWORD 与 OVPN_PUBLIC_HOST
+cd deployments
+mkdir -p data/admin data/logs data/openvpn/server data/openvpn/scripts data/openvpn/run
+cp configs/config.example.yaml configs/config.yaml
 
-docker compose -f deployments/docker-compose.yml up -d --build
+# 1. 编辑 configs/config.yaml 修改 base_url、session_secret、bootstrap_admin_password 与 public_host
+# 2. 授权非特权容器（1000:1000）写权限：
+chown -R 1000:1000 data/admin data/logs
+
+# 3. 拉取 GHCR 最新镜像并后台启动服务
+docker compose up -d openvpn openvpn-admin
 ```
 
 ### 模式二：一体化部署 + 容器化 MySQL 5.7
 
-通过 Compose `--profile mysql` 一键拉起兼容配置的 `mysql:5.7` 实例并切换驱动：
-
 ```bash
-cp .env.example .env
-# 在 .env 中设置 DB_DRIVER=mysql 并修改 MYSQL_PASSWORD / MYSQL_ROOT_PASSWORD
+cd deployments
+mkdir -p data/admin data/logs data/mysql data/openvpn/server data/openvpn/scripts data/openvpn/run
+cp configs/config.example.yaml configs/config.yaml
+chown -R 1000:1000 data/admin data/logs
 
-docker compose -f deployments/docker-compose.yml --profile mysql up -d --build
+# 在 configs/config.yaml 中将 database.driver 改为 "mysql"，host 设为 "mysql" 并填入对应密码
+docker compose --profile mysql up -d
 ```
 
 ### 模式三：宿主机已有 OpenVPN 模式
 
-若宿主机已通过 `systemd` 运行 OpenVPN，仅需容器化部署管理面：
+若宿主机已通过 `systemd` 运行 OpenVPN，仅需拉取管理面板镜像并挂载本地相对数据目录与宿主机 OpenVPN 目录：
 
 ```bash
-docker compose -f deployments/docker-compose.host.yml up -d --build
+cd deployments
+mkdir -p data/admin data/logs
+cp configs/config.example.yaml configs/config.yaml
+chown -R 1000:1000 data/admin data/logs
+
+docker compose -f docker-compose.host.yml up -d
 ```
 
 ## 双数据库支持（SQLite 与 MySQL 5.7）
 
 项目在 `internal/store` 层通过统一 `Store` 接口支持两类数据库：
 
-| 特性维度 | SQLite (`DB_DRIVER=sqlite`) | MySQL 5.7+ (`DB_DRIVER=mysql`) |
+| 特性维度 | SQLite (`driver: "sqlite"`) | MySQL 5.7+ (`driver: "mysql"`) |
 | :--- | :--- | :--- |
 | **驱动实现** | `modernc.org/sqlite`（纯 Go，零 CGO） | `github.com/go-sql-driver/mysql`（纯 Go） |
 | **适用场景** | 单机轻量化部署、边缘网关节点 | 集中式持久化、标准化数据库运维与备份体系 |
 | **字符集与索引兼容** | UTF-8 + WAL 日志模式 | `utf8mb4_unicode_ci` + `ROW_FORMAT=DYNAMIC` + 索引键 `<= 512B`（严格低于 767B 限制） |
-| **外部库初始化** | 自动创建父目录与库文件 | 参考 `scripts/mysql57-init.sql` 创建库与最小权限账号，表结构由服务启动自动幂等迁移 |
+| **外部库初始化** | 自动在 `./data/admin/` 下创建库文件 | 参考 `scripts/mysql57-init.sql` 创建库与最小权限账号，表结构由服务启动自动幂等迁移 |
 
-支持通过 `deployments/configs/config.yaml`（`-config` 参数）或环境变量（`DB_DRIVER`、`MYSQL_*` / `APP_DB_PATH`）灵活配置。注意 YAML 配置文件禁止显式填写 `null` 值，无需覆盖的可选项请保持注释状态。
+注意：`deployments/configs/config.yaml` 禁止显式填写 `null` 值，无需覆盖的可选项请保持注释状态。
 
 ## 本地开发与测试
 
@@ -125,9 +138,8 @@ make test
 # 编译本地双二进制产物至 ./bin/{openvpn-admin,openvpn-auth-verify}
 make build
 
-# 执行生产环境配置预检与健康探针验证
+# 执行生产环境配置预检
 ./bin/openvpn-admin -config deployments/configs/config.example.yaml -preflight
-./bin/openvpn-admin -version
 
 # 构建 linux/amd64 与 linux/arm64 发行归档包及 SHA256SUMS.txt 至 ./dist/
 make package

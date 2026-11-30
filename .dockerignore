@@ -4,9 +4,10 @@ bin
 dist
 data
 logs
+deployments/data
+deployments/configs/config.yaml
 docs
 *.md
 coverage.out
 coverage.html
 .env
-deployments/configs/config.yaml
