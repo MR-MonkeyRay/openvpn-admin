@@ -1,0 +1,14 @@
+#!/bin/sh
+#
+# Copyright 2026 OpenVPN Admin Authors
+# SPDX-License-Identifier: MIT
+#
+# OpenVPN auth-user-pass-verify (via-file) wrapper invoking the static Go
+# authenticator against either SQLite auth-cache.db or MySQL 5.7+.
+
+set -eu
+
+export AUTH_DB_DRIVER="${AUTH_DB_DRIVER:-sqlite}"
+export AUTH_CACHE_DB_PATH="${AUTH_CACHE_DB_PATH:-/var/lib/openvpn-admin/auth-cache.db}"
+
+exec /usr/local/bin/openvpn-auth-verify "$@"

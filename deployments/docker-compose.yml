@@ -1,0 +1,93 @@
+name: openvpn-admin
+
+# 默认一体化容器编排：
+#   - 默认启动 openvpn + openvpn-admin（默认使用内置 SQLite，开箱即用）
+#   - 如需启用容器化 MySQL 5.7 数据库：
+#       DB_DRIVER=mysql docker compose -f deployments/docker-compose.yml --profile mysql up -d
+
+services:
+  mysql:
+    image: mysql:5.7
+    platform: linux/amd64
+    profiles: ["mysql"]
+    restart: unless-stopped
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --innodb-file-per-table=1
+      - --innodb-large-prefix=1
+    environment:
+      MYSQL_ROOT_PASSWORD: "${MYSQL_ROOT_PASSWORD:-change_me_strong_root_password}"
+      MYSQL_DATABASE: "${MYSQL_DATABASE:-openvpn_admin}"
+      MYSQL_USER: "${MYSQL_USER:-openvpn_admin}"
+      MYSQL_PASSWORD: "${MYSQL_PASSWORD:-change_me_strong_db_password}"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-u", "root", "-p${MYSQL_ROOT_PASSWORD:-change_me_strong_root_password}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  openvpn:
+    image: ghcr.io/mr-monkeyray/openvpn-admin-openvpn:latest
+    build:
+      context: ..
+      dockerfile: build/package/Dockerfile.openvpn
+    restart: unless-stopped
+    env_file:
+      - ../.env
+    environment:
+      OVPN_SERVER_CONF_PATH: /etc/openvpn/server/server.conf
+      AUTH_CACHE_DB_PATH: /var/lib/openvpn-admin/auth-cache.db
+    cap_add:
+      - NET_ADMIN
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    ports:
+      - "${OVPN_PORT:-1194}:${OVPN_PORT:-1194}/${OVPN_PROTO:-udp}"
+    volumes:
+      - openvpn_server:/etc/openvpn/server
+      - openvpn_scripts:/etc/openvpn/scripts
+      - openvpn_run:/run/openvpn
+      - app_data:/var/lib/openvpn-admin:ro
+    healthcheck:
+      test: ["CMD-SHELL", "test -S /run/openvpn/server-management.sock && pgrep openvpn >/dev/null"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  openvpn-admin:
+    image: ghcr.io/mr-monkeyray/openvpn-admin:latest
+    build:
+      context: ..
+      dockerfile: build/package/Dockerfile.admin
+    restart: unless-stopped
+    env_file:
+      - ../.env
+    depends_on:
+      openvpn:
+        condition: service_started
+    ports:
+      - "${APP_PORT:-3000}:3000"
+    volumes:
+      - openvpn_server:/mnt/openvpn/server
+      - openvpn_scripts:/mnt/openvpn/scripts
+      - openvpn_run:/mnt/openvpn/run
+      - app_data:/app/data
+      - app_logs:/app/logs
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  mysql_data:
+  openvpn_server:
+  openvpn_scripts:
+  openvpn_run:
+  app_data:
+  app_logs:

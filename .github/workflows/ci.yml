@@ -1,0 +1,262 @@
+# CI & Release Pipeline:
+# - Non-main branches & pull requests: execute static checks, formatting/vetting,
+#   shell linting, unit + dual-database (SQLite & MySQL 5.7) integration tests,
+#   and binary build verification only.
+# - main branch: after passing all checks and tests, inspect whether the current
+#   VERSION is already tagged and its artifacts (GHCR multi-arch images + GitHub
+#   Release tarballs) are published; if missing, tag, build, and push artifacts;
+#   if already published, pass as a clean no-op.
+name: CI & Release
+
+on:
+  push:
+    branches:
+      - '**'
+    tags-ignore:
+      - '**'
+  pull_request:
+    branches:
+      - main
+      - develop
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  check-and-test:
+    name: Lint, Build & Dual-DB Tests (SQLite + MySQL 5.7)
+    runs-on: ubuntu-latest
+    services:
+      mysql57:
+        image: mysql:5.7
+        env:
+          MYSQL_ROOT_PASSWORD: root_ci_password
+          MYSQL_DATABASE: openvpn_admin_test
+        ports:
+          - 3306:3306
+        options: >-
+          --ulimit nofile=65536:65536
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot_ci_password"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=24
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Validate VERSION file format
+        run: |
+          set -euo pipefail
+          raw_ver="$(tr -d '[:space:]' < VERSION)"
+          if [[ -z "${raw_ver}" ]]; then
+            echo "::error::VERSION file is empty"
+            exit 1
+          fi
+          ver="v${raw_ver#v}"
+          if [[ ! "${ver}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Invalid semantic version in VERSION: ${raw_ver}"
+            exit 1
+          fi
+          echo "Validated version: ${ver}"
+
+      - name: Run gofmt, go vet, and ShellCheck static analysis
+        run: |
+          set -euo pipefail
+          make lint
+          shellcheck build/build.sh scripts/openvpn-admin-wrapper.sh \
+            deployments/openvpn/auth_verify deployments/openvpn/docker-entrypoint.sh
+
+      - name: Run unit tests and live SQLite + MySQL 5.7 integration tests
+        env:
+          TEST_MYSQL_DSN: "root:root_ci_password@tcp(127.0.0.1:3306)/openvpn_admin_test?charset=utf8mb4&collation=utf8mb4_unicode_ci&allowNativePasswords=true"
+        run: |
+          set -euo pipefail
+          go test -v -race -coverprofile=coverage.out ./...
+          go tool cover -func=coverage.out | tail -n 5
+
+      - name: Build binaries and run CLI smoke checks
+        run: |
+          set -euo pipefail
+          ./build/build.sh build
+          ./bin/openvpn-admin -version
+          ./bin/openvpn-admin -config deployments/configs/config.example.yaml -preflight
+          ./bin/openvpn-auth-verify -version
+
+  release-and-publish:
+    name: Check Tag & Publish Artifacts (main only)
+    needs:
+      - check-and-test
+    if: >-
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - name: Checkout repository with full history and tags
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Log in to GitHub Container Registry (GHCR)
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Inspect VERSION tag and published artifacts
+        id: check
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          raw_ver="$(tr -d '[:space:]' < VERSION)"
+          if [[ -z "${raw_ver}" ]]; then
+            echo "::error::VERSION file is empty"
+            exit 1
+          fi
+          ver="v${raw_ver#v}"
+          if [[ ! "${ver}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Invalid semantic version in VERSION: ${ver}"
+            exit 1
+          fi
+
+          image_ns="$(echo "${GITHUB_REPOSITORY}" | tr '[:upper:]' '[:lower:]')"
+          commit_short="$(git rev-parse --short=12 HEAD)"
+          build_time="$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
+
+          tag_exists=false
+          if git ls-remote --exit-code --tags origin "refs/tags/${ver}" >/dev/null 2>&1; then
+            tag_exists=true
+          fi
+
+          release_exists=false
+          if gh release view "${ver}" >/dev/null 2>&1; then
+            asset_count="$(gh release view "${ver}" --json assets --jq '.assets | length')"
+            if [[ "${asset_count}" -ge 3 ]]; then
+              release_exists=true
+            fi
+          fi
+
+          images_exist=true
+          for img in "ghcr.io/${image_ns}:${ver}" "ghcr.io/${image_ns}-openvpn:${ver}"; do
+            if ! docker buildx imagetools inspect "${img}" >/dev/null 2>&1; then
+              images_exist=false
+              break
+            fi
+          done
+
+          {
+            echo "version=${ver}"
+            echo "image_ns=${image_ns}"
+            echo "commit_short=${commit_short}"
+            echo "build_time=${build_time}"
+            echo "tag_exists=${tag_exists}"
+          } >> "${GITHUB_OUTPUT}"
+
+          if [[ "${tag_exists}" == "true" && "${release_exists}" == "true" && "${images_exist}" == "true" ]]; then
+            echo "should_publish=false" >> "${GITHUB_OUTPUT}"
+            echo "::notice::Version ${ver} is already tagged and all artifacts are published; passing."
+            {
+              echo "### Release Check Passed (Already Published)"
+              echo "- Version \`${ver}\` already has Git tag, GitHub Release archives, and GHCR images (\`ghcr.io/${image_ns}:${ver}\`, \`ghcr.io/${image_ns}-openvpn:${ver}\`)."
+            } >> "${GITHUB_STEP_SUMMARY}"
+          else
+            echo "should_publish=true" >> "${GITHUB_OUTPUT}"
+            echo "Publishing version ${ver} (tag_exists=${tag_exists}, release_exists=${release_exists}, images_exist=${images_exist})."
+          fi
+
+      - name: Set up Go for release packaging
+        if: steps.check.outputs.should_publish == 'true'
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Build multi-architecture release archives
+        if: steps.check.outputs.should_publish == 'true'
+        env:
+          VERSION: ${{ steps.check.outputs.version }}
+          GIT_COMMIT: ${{ steps.check.outputs.commit_short }}
+        run: ./build/build.sh package
+
+      - name: Set up QEMU for multi-platform image builds
+        if: steps.check.outputs.should_publish == 'true'
+        uses: docker/setup-qemu-action@v4
+
+      - name: Set up Docker Buildx
+        if: steps.check.outputs.should_publish == 'true'
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build and push openvpn-admin image to GHCR
+        if: steps.check.outputs.should_publish == 'true'
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: build/package/Dockerfile.admin
+          platforms: linux/amd64,linux/arm64
+          push: true
+          build-args: |
+            VERSION=${{ steps.check.outputs.version }}
+            GIT_COMMIT=${{ steps.check.outputs.commit_short }}
+            BUILD_TIME=${{ steps.check.outputs.build_time }}
+          tags: |
+            ghcr.io/${{ steps.check.outputs.image_ns }}:${{ steps.check.outputs.version }}
+            ghcr.io/${{ steps.check.outputs.image_ns }}:latest
+          cache-from: type=gha,scope=openvpn-admin
+          cache-to: type=gha,mode=max,scope=openvpn-admin
+
+      - name: Build and push openvpn-admin-openvpn image to GHCR
+        if: steps.check.outputs.should_publish == 'true'
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: build/package/Dockerfile.openvpn
+          platforms: linux/amd64,linux/arm64
+          push: true
+          build-args: |
+            VERSION=${{ steps.check.outputs.version }}
+            GIT_COMMIT=${{ steps.check.outputs.commit_short }}
+            BUILD_TIME=${{ steps.check.outputs.build_time }}
+          tags: |
+            ghcr.io/${{ steps.check.outputs.image_ns }}-openvpn:${{ steps.check.outputs.version }}
+            ghcr.io/${{ steps.check.outputs.image_ns }}-openvpn:latest
+          cache-from: type=gha,scope=openvpn-admin-openvpn
+          cache-to: type=gha,mode=max,scope=openvpn-admin-openvpn
+
+      - name: Create Git tag and publish GitHub Release artifacts
+        if: steps.check.outputs.should_publish == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.check.outputs.version }}
+        run: |
+          set -euo pipefail
+          if ! git ls-remote --exit-code --tags origin "refs/tags/${VERSION}" >/dev/null 2>&1; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git tag -a "${VERSION}" -m "Release ${VERSION}"
+            git push origin "refs/tags/${VERSION}"
+          fi
+
+          if gh release view "${VERSION}" >/dev/null 2>&1; then
+            gh release edit "${VERSION}" --title "${VERSION}"
+            gh release upload "${VERSION}" dist/* --clobber
+          else
+            gh release create "${VERSION}" dist/* \
+              --verify-tag \
+              --title "${VERSION}" \
+              --generate-notes
+          fi

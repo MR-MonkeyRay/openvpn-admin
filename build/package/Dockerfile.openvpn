@@ -1,0 +1,66 @@
+# syntax=docker/dockerfile:1
+# Multi-architecture Dockerfile for the OpenVPN 2.6 server integrated with the
+# static Go openvpn-auth-verify authenticator (supports linux/amd64 & linux/arm64).
+
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS builder
+
+ARG TARGETOS=linux
+ARG TARGETARCH=amd64
+ARG VERSION=v0.2.0
+ARG GIT_COMMIT=unknown
+ARG BUILD_TIME=unknown
+
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+
+COPY VERSION ./
+COPY cmd/openvpn-auth-verify ./cmd/openvpn-auth-verify
+COPY internal ./internal
+
+RUN CGO_ENABLED=0 GOOS="${TARGETOS}" GOARCH="${TARGETARCH}" go build \
+      -trimpath \
+      -ldflags="-s -w \
+        -X github.com/MR-MonkeyRay/openvpn-admin/internal/version.version=${VERSION} \
+        -X github.com/MR-MonkeyRay/openvpn-admin/internal/version.gitCommit=${GIT_COMMIT} \
+        -X github.com/MR-MonkeyRay/openvpn-admin/internal/version.buildTime=${BUILD_TIME}" \
+      -o /out/openvpn-auth-verify \
+      ./cmd/openvpn-auth-verify
+
+FROM alpine:3.24
+
+ARG VERSION=v0.2.0
+ARG GIT_COMMIT=unknown
+ARG BUILD_TIME=unknown
+
+LABEL org.opencontainers.image.title="openvpn-admin-openvpn" \
+      org.opencontainers.image.description="OpenVPN daemon with static Argon2id auth-user-pass-verify integration" \
+      org.opencontainers.image.version="${VERSION}" \
+      org.opencontainers.image.revision="${GIT_COMMIT}" \
+      org.opencontainers.image.created="${BUILD_TIME}" \
+      org.opencontainers.image.source="https://github.com/MR-MonkeyRay/openvpn-admin" \
+      org.opencontainers.image.licenses="MIT"
+
+ENV TZ=Asia/Shanghai
+
+RUN apk add --no-cache \
+      ca-certificates \
+      easy-rsa \
+      iproute2 \
+      iptables \
+      openssl \
+      openvpn \
+      tzdata \
+    && mkdir -p /etc/openvpn/server /etc/openvpn/scripts /run/openvpn /var/lib/openvpn-admin /opt/openvpn-admin
+
+COPY --from=builder /out/openvpn-auth-verify /usr/local/bin/openvpn-auth-verify
+COPY deployments/openvpn/auth_verify /opt/openvpn-admin/auth_verify
+COPY deployments/openvpn/docker-entrypoint.sh /usr/local/bin/openvpn-admin-openvpn-entrypoint
+
+RUN chmod 0755 /usr/local/bin/openvpn-auth-verify \
+               /opt/openvpn-admin/auth_verify \
+               /usr/local/bin/openvpn-admin-openvpn-entrypoint
+
+EXPOSE 1194/udp
+
+ENTRYPOINT ["/usr/local/bin/openvpn-admin-openvpn-entrypoint"]
