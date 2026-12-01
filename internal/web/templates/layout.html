@@ -8,91 +8,194 @@
   <script src="/public/app.js" defer></script>
 </head>
 <body>
+<div class="top-progress" data-top-progress></div>
+<div class="toast-stack" data-toast-stack aria-live="polite"></div>
+
 {{if eq .ActiveNav "login"}}
   {{template "content" .}}
 {{else}}
-  <div class="shell">
-    <div class="page-grid">
-      <aside class="sidebar">
+  <div class="app-shell">
+    <header class="mobile-topbar">
+      <div class="brand">
+        <div class="brand-mark">{{icon "shield"}}</div>
+        <div class="brand-text">
+          <strong>OpenVPN Admin</strong>
+          <small>{{.Version}} · {{.DatabaseDriver}}</small>
+        </div>
+      </div>
+      <div class="inline-actions">
+        <button class="icon-btn" type="button" data-open-cmd title="快捷跳转 (Ctrl+K)" aria-label="快捷导航">
+          {{icon "search"}}
+        </button>
+        <button class="icon-btn" type="button" data-toggle-sidebar aria-label="展开菜单">
+          {{icon "menu"}}
+        </button>
+      </div>
+    </header>
+
+    <div class="sidebar-backdrop" data-sidebar-backdrop></div>
+
+    <div class="shell-grid">
+      <aside class="sidebar" data-sidebar>
         <div class="brand">
-          <div class="brand-badge">OV</div>
-          <div class="brand-copy">
-            <strong>OpenVPN Admin</strong><br>
+          <div class="brand-mark">{{icon "shield"}}</div>
+          <div class="brand-text">
+            <strong>OpenVPN Admin</strong>
             <small>{{.Version}} · {{.DatabaseDriver}}</small>
           </div>
         </div>
 
+        <button class="cmd-trigger" type="button" data-open-cmd>
+          <span class="cmd-trigger-left">
+            {{icon "search"}}
+            <span>快速跳转与指令...</span>
+          </span>
+          <span class="kbd-pill">Ctrl K</span>
+        </button>
+
         {{if .CurrentUser}}
-        <div class="callout">
-          <div class="panel-header">
-            <div>
-              <div class="nav-label">当前账号</div>
-              <strong>{{.CurrentUser.DisplayName}}</strong>
-            </div>
-            <span class="status-pill {{statusTone (printf "%s" .CurrentUser.Status)}}">{{.CurrentUser.Role}}</span>
+        <div class="profile-mini">
+          <div class="avatar-circle">{{initial .CurrentUser.DisplayName}}</div>
+          <div class="profile-mini-body">
+            <strong>{{.CurrentUser.DisplayName}}</strong>
+            <span>@{{.CurrentUser.Username}} · {{.CurrentUser.Role}}</span>
           </div>
-          <div class="footer-note" style="margin-top: 6px;">最近登录：{{fmtTimePtr .CurrentUser.LastWebLoginAt}}</div>
+          <span class="status-pill {{statusTone (printf "%s" .CurrentUser.Status)}}">{{.CurrentUser.Status}}</span>
         </div>
         {{end}}
 
-        <div>
-          <div class="nav-label">功能导航</div>
+        <nav aria-label="主导航">
+          <div class="nav-section-label">控制台导航</div>
           <ul class="nav-list">
             {{if and .CurrentUser (eq (printf "%s" .CurrentUser.Role) "admin")}}
             <li>
               <a class="nav-link {{if eq .ActiveNav "dashboard"}}is-active{{end}}" href="/dashboard">
-                <span>运行总览</span>
-                <em>在线连接与安全指标</em>
+                {{icon "dashboard"}}
+                <span class="nav-copy">
+                  <span>运行总览</span>
+                  <em>实时隧道与安全态势</em>
+                </span>
               </a>
             </li>
             <li>
               <a class="nav-link {{if eq .ActiveNav "config"}}is-active{{end}}" href="/config">
-                <span>服务配置</span>
-                <em>参数编辑、Diff 与回滚</em>
+                {{icon "sliders"}}
+                <span class="nav-copy">
+                  <span>服务配置</span>
+                  <em>参数编排、Diff 与回滚</em>
+                </span>
               </a>
             </li>
             <li>
               <a class="nav-link {{if eq .ActiveNav "users"}}is-active{{end}}" href="/users">
-                <span>账号管理</span>
-                <em>用户生命周期与配置导出</em>
+                {{icon "users"}}
+                <span class="nav-copy">
+                  <span>账号管理</span>
+                  <em>用户授权与配置包分发</em>
+                </span>
               </a>
             </li>
             <li>
               <a class="nav-link {{if eq .ActiveNav "audit"}}is-active{{end}}" href="/audit">
-                <span>审计与会话</span>
-                <em>操作时间线与在线踢线</em>
+                {{icon "activity"}}
+                <span class="nav-copy">
+                  <span>审计与会话</span>
+                  <em>操作轨迹与在线踢线</em>
+                </span>
               </a>
             </li>
             {{end}}
             <li>
               <a class="nav-link {{if eq .ActiveNav "me"}}is-active{{end}}" href="/me/profile">
-                <span>我的连接包</span>
-                <em>自助下载与密码修改</em>
+                {{icon "user-card"}}
+                <span class="nav-copy">
+                  <span>我的连接包</span>
+                  <em>自助导出与口令轮换</em>
+                </span>
               </a>
             </li>
           </ul>
-        </div>
+        </nav>
 
-        <div>
-          <div class="nav-label">实例摘要</div>
-          <div class="callout">
-            <div class="meta">实例名称：<strong>{{.InstanceName}}</strong></div>
-            <div class="meta" style="margin-top: 4px; word-break: break-all;">管理接口：{{.ManagementSocket}}</div>
+        <div class="instance-box" style="margin-top: auto;">
+          <div class="instance-row">
+            <span>守护实例</span>
+            <strong>{{.InstanceName}}</strong>
           </div>
+          <div class="instance-row">
+            <span>传输安全</span>
+            <span class="status-pill {{statusTone .TLSMode}}">{{.TLSMode}}</span>
+          </div>
+          <div class="socket-path" title="{{.ManagementSocket}}">{{.ManagementSocket}}</div>
         </div>
 
         <form method="post" action="/auth/logout">
           <input type="hidden" name="csrfToken" value="{{.CSRFToken}}">
-          <button class="button button-ghost" style="width: 100%;" type="submit">安全退出</button>
+          <button class="button button-ghost" style="width: 100%;" type="submit">
+            {{icon "logout"}}
+            <span>安全退出登录</span>
+          </button>
         </form>
       </aside>
 
-      <main class="main">
+      <main class="main-stage">
         {{range .Flashes}}
-        <div class="flash flash-{{.Type}}">{{.Message}}</div>
+        <div class="flash flash-{{.Type}}" data-server-flash="{{.Type}}">
+          <span>{{.Message}}</span>
+          <button class="icon-btn" type="button" data-dismiss-flash aria-label="关闭提示">{{icon "close"}}</button>
+        </div>
         {{end}}
         {{template "content" .}}
       </main>
+    </div>
+  </div>
+
+  <!-- Global Quick Command Palette (Ctrl+K / Cmd+K) -->
+  <div class="modal-overlay" data-cmd-modal aria-hidden="true">
+    <div class="modal-dialog cmd-dialog" role="dialog" aria-modal="true" aria-label="快速导航面板">
+      <div class="cmd-input-row">
+        {{icon "search"}}
+        <input type="text" data-cmd-input placeholder="输入页面名称或操作关键字跳转..." autocomplete="off">
+        <span class="kbd-pill">ESC</span>
+      </div>
+      <ul class="cmd-list" data-cmd-list>
+        {{if and .CurrentUser (eq (printf "%s" .CurrentUser.Role) "admin")}}
+        <li class="cmd-item" data-cmd-href="/dashboard" data-cmd-keywords="dashboard 总览 监控 仪表盘 在线">
+          <span class="cmd-item-left">{{icon "dashboard"}}<span>前往：运行总览仪表盘</span></span>
+          <span class="meta">/dashboard</span>
+        </li>
+        <li class="cmd-item" data-cmd-href="/config" data-cmd-keywords="config 配置 server.conf 端口 路由 diff 回滚">
+          <span class="cmd-item-left">{{icon "sliders"}}<span>前往：OpenVPN 服务端配置</span></span>
+          <span class="meta">/config</span>
+        </li>
+        <li class="cmd-item" data-cmd-href="/users" data-cmd-keywords="users 用户 账号 创建 导出 ovpn zip">
+          <span class="cmd-item-left">{{icon "users"}}<span>前往：统一账号管理与连接包导出</span></span>
+          <span class="meta">/users</span>
+        </li>
+        <li class="cmd-item" data-cmd-href="/audit" data-cmd-keywords="audit 审计 日志 会话 断开 踢线">
+          <span class="cmd-item-left">{{icon "activity"}}<span>前往：安全审计日志与在线会话</span></span>
+          <span class="meta">/audit</span>
+        </li>
+        {{end}}
+        <li class="cmd-item" data-cmd-href="/me/profile" data-cmd-keywords="me profile 个人 我的 下载 密码 ovpn">
+          <span class="cmd-item-left">{{icon "user-card"}}<span>前往：我的连接配置与密码修改</span></span>
+          <span class="meta">/me/profile</span>
+        </li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- Custom Tactile Confirmation Dialog -->
+  <div class="modal-overlay" data-confirm-modal aria-hidden="true">
+    <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="confirm-dialog-title">
+      <div class="modal-body">
+        <h3 id="confirm-dialog-title">请确认敏感操作</h3>
+        <p data-confirm-message>确认继续执行此操作吗？</p>
+      </div>
+      <div class="modal-footer">
+        <button class="button button-ghost" type="button" data-confirm-cancel>取消</button>
+        <button class="button button-danger" type="button" data-confirm-accept>确认执行</button>
+      </div>
     </div>
   </div>
 {{end}}
