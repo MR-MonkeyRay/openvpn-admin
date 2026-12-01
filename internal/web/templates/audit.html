@@ -2,13 +2,17 @@
 <section class="hero panel">
   <div class="hero-header">
     <div>
-      <span class="badge">安全审计与在线会话</span>
-      <h1>追踪管理操作轨迹与活跃客户端隧道</h1>
-      <p>支持通过管理套接字按账号实时下发踢线指令，并完整留存登录、配置及账号变更审计日志。</p>
+      <span class="badge">{{icon "activity"}}<span>安全审计与在线会话</span></span>
+      <h1>实时洞察活跃隧道与操作审计时间线</h1>
+      <p>支持通过 OpenVPN 管理套接字按账号即时下发断开指令，并支持多维度筛选登录、配置与用户变更记录。</p>
     </div>
     <div class="status-row">
-      <span class="badge">审计记录 {{len .AuditLogs}}</span>
-      <span class="badge">在线会话 {{len .OnlineSessions}}</span>
+      <span class="badge">在线连接 {{len .OnlineSessions}}</span>
+      <span class="badge">审计条目 <span data-audit-visible-count>{{len .AuditLogs}}</span> / {{len .AuditLogs}}</span>
+      <a class="button button-ghost button-small" href="/audit">
+        {{icon "refresh"}}
+        <span>刷新数据</span>
+      </a>
     </div>
   </div>
 </section>
@@ -17,18 +21,18 @@
   <section class="table-card">
     <div class="card-header">
       <div>
-        <h3 style="margin: 0;">在线 VPN 客户端</h3>
-        <div class="table-meta">支持对指定 Common Name / 用户名发起即时断开</div>
+        <h3 class="card-title">当前在线 VPN 客户端</h3>
+        <div class="table-meta">通过 Unix 管理套接字对指定 Common Name 下发即时踢线指令</div>
       </div>
     </div>
     <div class="table-wrap" style="margin-top: 12px;">
       <table>
         <thead>
           <tr>
-            <th>用户名</th>
-            <th>来源地址</th>
-            <th>虚拟地址</th>
-            <th>连接时间</th>
+            <th>账号</th>
+            <th>来源公网地址</th>
+            <th>虚拟 IP</th>
+            <th>上线时间</th>
             <th>流量 (收/发)</th>
             <th>操作</th>
           </tr>
@@ -38,21 +42,31 @@
             {{range .OnlineSessions}}
             <tr>
               <td><strong>{{.Username}}</strong></td>
-              <td>{{.RemoteAddress}}</td>
-              <td>{{.VirtualAddress}}</td>
+              <td><code>{{.RemoteAddress}}</code></td>
+              <td>
+                <button class="copy-chip" type="button" data-copy="{{.VirtualAddress}}" title="复制虚拟 IP">
+                  <span>{{.VirtualAddress}}</span>
+                  {{icon "copy"}}
+                </button>
+              </td>
               <td>{{fmtTime .ConnectedAt}}</td>
               <td>{{bytesHuman .BytesIn}} / {{bytesHuman .BytesOut}}</td>
               <td>
-                <form method="post" action="/audit/sessions/{{.Username}}/disconnect" data-confirm="确认立即断开 {{.Username}} 的当前连接？">
+                <form method="post" action="/audit/sessions/{{.Username}}/disconnect" data-confirm="确认立即强制断开 @{{.Username}} 的当前活跃 VPN 隧道连接吗？">
                   <input type="hidden" name="csrfToken" value="{{$.CSRFToken}}">
-                  <button class="button button-small button-danger" type="submit">断开</button>
+                  <button class="button button-small button-danger" type="submit">强制断开</button>
                 </form>
               </td>
             </tr>
             {{end}}
           {{else}}
             <tr>
-              <td colspan="6"><div class="empty-state">当前没有活跃的在线 VPN 会话</div></td>
+              <td colspan="6">
+                <div class="empty-state">
+                  <strong>当前没有活跃的在线 VPN 会话</strong>
+                  <p>客户端握手成功后将实时同步展示于此列表。</p>
+                </div>
+              </td>
             </tr>
           {{end}}
         </tbody>
@@ -63,66 +77,104 @@
   <section class="table-card">
     <div class="card-header">
       <div>
-        <h3 style="margin: 0;">近期认证失败事件</h3>
-        <div class="table-meta">自动归集错误密码、禁用账号与过期登录尝试</div>
+        <h3 class="card-title">近期认证拦截摘要</h3>
+        <div class="table-meta">自动归集错误密码、已停用账号与过期访问尝试</div>
       </div>
     </div>
-    <div class="stacked-list" style="margin-top: 12px;">
+    <div class="stacked-list" style="margin-top: 14px;">
       {{if .AuthFailures}}
         {{range .AuthFailures}}
         <div class="callout">
           <div class="status-row">
-            <strong>{{.ActorUsername}}</strong>
+            <strong>@{{.ActorUsername}}</strong>
             <span class="status-pill is-danger">{{.ActionType}}</span>
           </div>
-          <div class="audit-meta" style="margin-top: 4px;">{{.Summary}} · 来源 {{.RemoteAddr}} · {{fmtTime .CreatedAt}}</div>
+          <div class="audit-meta" style="margin-top: 4px;">{{.Summary}} · 来源 <code>{{.RemoteAddr}}</code> · {{fmtTime .CreatedAt}}</div>
         </div>
         {{end}}
       {{else}}
-        <div class="empty-state">近期无认证失败事件</div>
+        <div class="empty-state">
+          <span class="metric-icon">{{icon "shield"}}</span>
+          <strong>近期无认证失败事件</strong>
+          <p>未检测到异常密码尝试或过期客户端重连请求。</p>
+        </div>
       {{end}}
     </div>
   </section>
 </div>
 
 <section class="table-card">
-  <div class="card-header">
+  <div class="toolbar">
     <div>
-      <h3 style="margin: 0;">操作审计时间线</h3>
-      <div class="table-meta">不可篡改记录操作者、目标对象、来源地址与变更摘要</div>
+      <h3 class="card-title">不可篡改操作审计时间线</h3>
+      <div class="table-meta">按事件域快速筛选或展开查看完整结构化上下文</div>
+    </div>
+
+    <div class="inline-actions">
+      <div class="segmented" role="tablist" aria-label="审计分类筛选">
+        <button class="seg-btn is-active" type="button" data-audit-cat="all">全部事件</button>
+        <button class="seg-btn" type="button" data-audit-cat="auth.">身份认证</button>
+        <button class="seg-btn" type="button" data-audit-cat="user.">账号管理</button>
+        <button class="seg-btn" type="button" data-audit-cat="config.">服务配置</button>
+        <button class="seg-btn" type="button" data-audit-cat="profile.">连接分发</button>
+      </div>
+      <div class="search-box">
+        {{icon "search"}}
+        <input type="search" data-audit-filter placeholder="搜索操作人、IP 或摘要...">
+      </div>
     </div>
   </div>
-  <div class="table-wrap" style="margin-top: 12px;">
+
+  <div class="table-wrap" style="margin-top: 14px;">
     <table>
       <thead>
         <tr>
-          <th>时间</th>
-          <th>操作者</th>
-          <th>动作类型</th>
-          <th>目标类型</th>
+          <th>发生时间</th>
+          <th>操作主体</th>
+          <th>事件类型</th>
           <th>来源地址</th>
-          <th>摘要</th>
+          <th>事件摘要与上下文详情</th>
         </tr>
       </thead>
       <tbody>
         {{if .AuditLogs}}
           {{range .AuditLogs}}
-          <tr>
-            <td>{{fmtTime .CreatedAt}}</td>
-            <td><strong>{{.ActorUsername}}</strong> <small>({{.ActorRole}})</small></td>
-            <td><span class="status-pill is-muted">{{.ActionType}}</span></td>
-            <td>{{.TargetType}}</td>
-            <td>{{.RemoteAddr}}</td>
-            <td>{{.Summary}}</td>
+          <tr data-audit-row data-audit-action="{{.ActionType}}" data-audit-search="{{.ActorUsername}} {{.ActorRole}} {{.ActionType}} {{.TargetType}} {{.RemoteAddr}} {{.Summary}} {{.DetailsJSON}}">
+            <td style="white-space: nowrap;">{{fmtTime .CreatedAt}}</td>
+            <td>
+              <strong>{{.ActorUsername}}</strong>
+              <small>({{.ActorRole}})</small>
+            </td>
+            <td><span class="badge">{{.ActionType}}</span></td>
+            <td><code>{{.RemoteAddr}}</code></td>
+            <td>
+              <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px;">
+                <span>{{.Summary}}</span>
+                {{if and .DetailsJSON (ne .DetailsJSON "{}")}}
+                <button class="button button-ghost button-small" type="button" data-toggle-details>详情</button>
+                {{end}}
+              </div>
+              {{if and .DetailsJSON (ne .DetailsJSON "{}")}}
+              <pre class="json-details" hidden>{{.DetailsJSON}}</pre>
+              {{end}}
+            </td>
           </tr>
           {{end}}
         {{else}}
           <tr>
-            <td colspan="6"><div class="empty-state">暂无审计日志记录</div></td>
+            <td colspan="5">
+              <div class="empty-state">
+                <strong>暂无审计日志记录</strong>
+              </div>
+            </td>
           </tr>
         {{end}}
       </tbody>
     </table>
+    <div class="empty-state" data-audit-filter-empty style="display: none;">
+      <strong>没有符合筛选条件的审计记录</strong>
+      <p>可切换上方事件分类标签或调整搜索关键词。</p>
+    </div>
   </div>
 </section>
 {{end}}

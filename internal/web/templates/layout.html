@@ -57,10 +57,12 @@
         <div class="profile-mini">
           <div class="avatar-circle">{{initial .CurrentUser.DisplayName}}</div>
           <div class="profile-mini-body">
-            <strong>{{.CurrentUser.DisplayName}}</strong>
-            <span>@{{.CurrentUser.Username}} · {{.CurrentUser.Role}}</span>
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px;">
+              <strong>{{.CurrentUser.DisplayName}}</strong>
+              <span class="status-pill {{statusTone (printf "%s" .CurrentUser.Status)}}" style="padding: 2px 8px; font-size: 11px;">{{.CurrentUser.Role}}</span>
+            </div>
+            <span>@{{.CurrentUser.Username}} · {{fmtTimePtr .CurrentUser.LastWebLoginAt}}</span>
           </div>
-          <span class="status-pill {{statusTone (printf "%s" .CurrentUser.Status)}}">{{.CurrentUser.Status}}</span>
         </div>
         {{end}}
 
