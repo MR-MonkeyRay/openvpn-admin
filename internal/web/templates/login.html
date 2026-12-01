@@ -1,64 +1,88 @@
 {{define "content"}}
 <div class="login-shell">
+  <div class="ambient-orb orb-a"></div>
+  <div class="ambient-orb orb-b"></div>
+
   <div class="login-grid">
-    <section class="login-card login-hero">
-      <span class="badge">OpenVPN Admin {{.Version}}</span>
-      <h1>统一管控 OpenVPN 服务配置、账号认证与客户端分发</h1>
-      <p>提供可视化参数审计、Argon2id 统一凭据管理、只读认证快照同步及内联证书 `.ovpn` / `.zip` 一键导出。</p>
+    <section class="login-showcase">
+      <div>
+        <div class="brand" style="margin-bottom: 18px;">
+          <div class="brand-mark">{{icon "shield"}}</div>
+          <div class="brand-text">
+            <strong>OpenVPN Admin</strong>
+            <small>轻盈 · 安全 · 一体化接入管控</small>
+          </div>
+        </div>
+        <span class="badge">{{icon "sparkles"}}<span>版本 {{.Version}}</span></span>
+        <h1>清爽掌控每一条加密隧道与团队连接入口</h1>
+        <p>集可视化服务端编排、Argon2id 统一凭据管理、只读认证快照同步与内联证书连接包自助分发于一体。</p>
+      </div>
+
+      <ul class="feature-pills">
+        <li>{{icon "lock"}}<span>门户登录与 OpenVPN 客户端共用高强度 Argon2id 密码体系</span></li>
+        <li>{{icon "sliders"}}<span>在线实时预览 `server.conf` 变更差异，支持一键版本回退</span></li>
+        <li>{{icon "server"}}<span>原生兼容轻量 SQLite 与企业级 MySQL 5.7+ 双存储引擎</span></li>
+      </ul>
 
       <div class="inline-metrics">
-        <div>
-          <small>OpenVPN 实例</small>
+        <div class="inline-metric-card">
+          <small>守护实例</small>
           <strong>{{.InstanceName}}</strong>
         </div>
-        <div>
-          <small>存储引擎</small>
+        <div class="inline-metric-card">
+          <small>数据引擎</small>
           <strong>{{.DatabaseDriver}}</strong>
         </div>
-        <div>
-          <small>访问协议</small>
+        <div class="inline-metric-card">
+          <small>传输通道</small>
           <strong>{{.TLSMode}}</strong>
         </div>
       </div>
-
-      <ul class="login-list">
-        <li>Web 门户与 OpenVPN `auth-user-pass` 共用同一份高强度 Argon2id 凭据。</li>
-        <li>服务端配置支持在线 Diff 预览、原子落盘与历史版本一键回滚。</li>
-        <li>原生支持 SQLite 轻量部署与 MySQL 5.7+ 集中式关系型存储。</li>
-      </ul>
     </section>
 
-    <section class="login-card">
+    <section class="login-form-pane">
       <div class="panel-header">
         <div>
-          <div class="nav-label">身份认证</div>
-          <h2 class="login-title">登录管理与自助门户</h2>
+          <div class="stat-label">统一身份认证</div>
+          <h2 class="login-title">欢迎回来</h2>
         </div>
         <span class="status-pill {{statusTone .TLSMode}}">{{.TLSMode}}</span>
       </div>
+      <p class="hint" style="margin-top: 6px;">使用管理员或个人 VPN 账号登录以管理服务或下载连接包。</p>
 
       {{range .Flashes}}
-      <div class="flash flash-{{.Type}}" style="margin: 14px 0;">{{.Message}}</div>
+      <div class="flash flash-{{.Type}}" style="margin-top: 16px;">
+        <span>{{.Message}}</span>
+      </div>
       {{end}}
 
-      <form method="post" action="/auth/login" class="form-grid" style="margin-top: 18px;">
+      <form method="post" action="/auth/login" class="form-grid" style="margin-top: 22px;" data-submit-feedback>
         <input type="hidden" name="csrfToken" value="{{.CSRFToken}}">
         <div class="field is-full">
-          <label for="username">用户名</label>
-          <input id="username" type="text" name="username" autocomplete="username" required value="{{.Username}}" placeholder="例如 admin 或 alice">
-          <div class="field-help">管理员与普通 VPN 用户共用此登录入口。</div>
+          <label for="username">登录账号</label>
+          <input id="username" type="text" name="username" autocomplete="username" autofocus required value="{{.Username}}" placeholder="例如 admin 或 alice">
         </div>
         <div class="field is-full">
-          <label for="password">密码</label>
-          <input id="password" type="password" name="password" autocomplete="current-password" required placeholder="输入登录密码">
-          <div class="field-help">普通用户的登录密码同样用于 OpenVPN 客户端连接认证。</div>
+          <label for="password">访问密码</label>
+          <div class="input-group">
+            <input id="password" type="password" name="password" autocomplete="current-password" required placeholder="输入账号密码">
+            <div class="input-addons">
+              <button class="icon-btn" type="button" data-toggle-password="password" title="显示或隐藏密码" aria-label="切换密码可见性">
+                {{icon "eye"}}
+              </button>
+            </div>
+          </div>
+          <div class="field-help">普通成员的登录口令同样用于 OpenVPN 客户端 `auth-user-pass` 验证。</div>
         </div>
-        <div class="field is-full">
-          <button class="button button-primary" style="width: 100%;" type="submit">进入系统</button>
+        <div class="field is-full" style="margin-top: 4px;">
+          <button class="button button-primary" style="width: 100%; padding: 11px 18px;" type="submit">
+            <span>登录控制台</span>
+            {{icon "arrow-right"}}
+          </button>
         </div>
       </form>
 
-      <p class="footer-note" style="margin-top: 18px;">生产环境请确保反向代理已启用 HTTPS、来源访问控制与 HSTS。</p>
+      <p class="footer-note" style="margin-top: 22px;">安全提示：生产环境建议在反向代理开启 HTTPS、HSTS 与可信来源访问控制。</p>
     </section>
   </div>
 </div>

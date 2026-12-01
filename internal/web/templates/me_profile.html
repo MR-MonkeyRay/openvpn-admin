@@ -2,9 +2,9 @@
 <section class="hero panel">
   <div class="hero-header">
     <div>
-      <span class="badge">个人连接自助门户</span>
-      <h1>{{.CurrentUser.DisplayName}} ({{.CurrentUser.Username}})</h1>
-      <p>自助生成并下载专属 OpenVPN 客户端连接配置，查看连接状态或轮换个人连接口令。</p>
+      <span class="badge">{{icon "user-card"}}<span>个人连接自助中心</span></span>
+      <h1>{{.CurrentUser.DisplayName}} <small style="font-weight: 500;">(@{{.CurrentUser.Username}})</small></h1>
+      <p>一键生成专属内联证书客户端连接包、查看当前活跃设备，或随时轮换个人 VPN 访问口令。</p>
     </div>
     <div class="status-row">
       <span class="status-pill {{statusTone (printf "%s" .CurrentUser.Status)}}">{{.CurrentUser.Status}}</span>
@@ -14,58 +14,103 @@
 </section>
 
 <div class="grid-two">
-  <section class="panel">
-    <div class="panel-header">
+  <section class="form-card">
+    <div class="card-header">
       <div>
-        <h3 style="margin: 0;">账号安全与连接凭据</h3>
-        <div class="table-meta">修改密码后将自动同步至 VPN 认证节点</div>
+        <h3 class="card-title">快速生成客户端连接包</h3>
+        <div class="table-meta">自动内联服务端 CA 证书与 TLS 静态密钥，导入 OpenVPN Connect 或 Tunnelblick 即可连接</div>
       </div>
-    </div>
-    <div class="kv-grid" style="margin-top: 14px;">
-      <div class="kv"><small>登录用户名</small><strong>{{.CurrentUser.Username}}</strong></div>
-      <div class="kv"><small>最近门户登录</small><strong>{{fmtTimePtr .CurrentUser.LastWebLoginAt}}</strong></div>
-      <div class="kv"><small>最近 VPN 登录</small><strong>{{fmtTimePtr .CurrentUser.LastVPNLoginAt}}</strong></div>
-      <div class="kv"><small>账号有效期</small><strong>{{fmtTimePtr .CurrentUser.ExpiresAt}}</strong></div>
     </div>
 
-    <form method="post" action="/me/password" class="form-grid" style="margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--border);">
+    <form method="post" action="/me/profile/generate" class="form-grid" style="margin-top: 18px;" data-submit-feedback>
       <input type="hidden" name="csrfToken" value="{{.CSRFToken}}">
       <div class="field">
-        <label for="currentPassword">当前密码</label>
-        <input id="currentPassword" name="currentPassword" type="password" required autocomplete="current-password">
+        <label for="format">导出文件格式</label>
+        <select id="format" name="format">
+          <option value="inline_ovpn">单文件内联配置 (.ovpn，推荐)</option>
+          <option value="zip">完整证书归档压缩包 (.zip)</option>
+        </select>
       </div>
       <div class="field">
-        <label for="newPassword">新密码 (至少 6 位)</label>
-        <input id="newPassword" name="newPassword" type="password" required autocomplete="new-password">
+        <label for="remote">远端网关地址覆盖 (可选)</label>
+        <input id="remote" name="remote" type="text" placeholder="留空自动使用默认公网网关">
+      </div>
+      <div class="field is-full">
+        <div class="callout">
+          <div class="status-row" style="justify-content: flex-start; gap: 10px;">
+            {{icon "shield"}}
+            <strong>三步快速接入指南：</strong>
+          </div>
+          <div class="hint" style="margin-top: 6px;">1. 点击下方生成并在「历史配置包」中下载 `.ovpn` 文件 → 2. 导入客户端软件 → 3. 输入你的门户账号 `@{{.CurrentUser.Username}}` 与当前密码完成连接。</div>
+        </div>
       </div>
       <div class="field is-full form-actions">
-        <button class="button button-ghost" type="submit">更新个人密码</button>
+        <button class="button button-primary" type="submit">
+          {{icon "sparkles"}}
+          <span>立即生成最新连接配置</span>
+        </button>
       </div>
     </form>
   </section>
 
-  <section class="form-card">
-    <div class="card-header">
+  <section class="panel">
+    <div class="panel-header">
       <div>
-        <h3 style="margin: 0;">导出客户端连接包</h3>
-        <div class="table-meta">内置服务端 CA 与 TLS 控制通道静态密钥，导入客户端后输入账号密码即可连接</div>
+        <h3 class="card-title">凭据状态与口令轮换</h3>
+        <div class="table-meta">新口令保存后实时同步至 VPN 认证节点</div>
       </div>
     </div>
-    <form method="post" action="/me/profile/generate" class="form-grid" style="margin-top: 16px;">
+
+    <div class="kv-grid" style="margin-top: 14px;">
+      <div class="kv">
+        <small>连接用户名</small>
+        <button class="copy-chip" type="button" data-copy="{{.CurrentUser.Username}}" title="点击复制用户名">
+          <span>{{.CurrentUser.Username}}</span>
+          {{icon "copy"}}
+        </button>
+      </div>
+      <div class="kv"><small>账号有效期</small><strong>{{fmtTimePtr .CurrentUser.ExpiresAt}}</strong></div>
+      <div class="kv"><small>最近门户登录</small><strong>{{fmtTimePtr .CurrentUser.LastWebLoginAt}}</strong></div>
+      <div class="kv"><small>最近 VPN 握手</small><strong>{{fmtTimePtr .CurrentUser.LastVPNLoginAt}}</strong></div>
+    </div>
+
+    <form method="post" action="/me/password" class="form-grid" style="margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--border);" data-submit-feedback>
       <input type="hidden" name="csrfToken" value="{{.CSRFToken}}">
       <div class="field">
-        <label for="format">归档格式</label>
-        <select id="format" name="format">
-          <option value="inline_ovpn">inline_ovpn (单文件 .ovpn)</option>
-          <option value="zip">zip (含独立证书与说明包)</option>
-        </select>
+        <label for="currentPassword">当前密码</label>
+        <div class="input-group">
+          <input id="currentPassword" name="currentPassword" type="password" required autocomplete="current-password" placeholder="验证原密码">
+          <div class="input-addons">
+            <button class="icon-btn" type="button" data-toggle-password="currentPassword" title="显示或隐藏密码" aria-label="切换密码可见性">{{icon "eye"}}</button>
+          </div>
+        </div>
       </div>
       <div class="field">
-        <label for="remote">远端网关覆盖 (可选)</label>
-        <input id="remote" name="remote" type="text" placeholder="留空使用默认公网地址">
+        <label for="newPassword">
+          <span>新连接密码</span>
+        </label>
+        <div class="input-group">
+          <input id="newPassword" name="newPassword" type="password" required minlength="6" autocomplete="new-password" placeholder="至少 6 位字符" data-strength-target="me-pw-meter">
+          <div class="input-addons">
+            <button class="icon-btn" type="button" data-gen-password="newPassword" title="随机生成高强度密码" aria-label="生成随机密码">{{icon "sparkles"}}</button>
+            <button class="icon-btn" type="button" data-toggle-password="newPassword" title="显示或隐藏密码" aria-label="切换密码可见性">{{icon "eye"}}</button>
+          </div>
+        </div>
+        <div class="strength-meter" id="me-pw-meter" data-score="0">
+          <div class="strength-bars">
+            <span class="strength-bar"></span>
+            <span class="strength-bar"></span>
+            <span class="strength-bar"></span>
+            <span class="strength-bar"></span>
+          </div>
+          <small data-strength-label>待输入</small>
+        </div>
       </div>
       <div class="field is-full form-actions">
-        <button class="button button-primary" type="submit">生成最新客户端配置</button>
+        <button class="button button-secondary" type="submit">
+          {{icon "lock"}}
+          <span>更新个人密码</span>
+        </button>
       </div>
     </form>
   </section>
@@ -75,15 +120,16 @@
   <section class="table-card">
     <div class="card-header">
       <div>
-        <h3 style="margin: 0;">我的历史配置包</h3>
+        <h3 class="card-title">我的历史配置包</h3>
+        <div class="table-meta">点击复制指纹可校验本地配置文件完整性</div>
       </div>
     </div>
     <div class="table-wrap" style="margin-top: 12px;">
       <table>
         <thead>
           <tr>
-            <th>格式</th>
-            <th>SHA-256 摘要前 12 位</th>
+            <th>归档格式</th>
+            <th>SHA-256 校验指纹</th>
             <th>生成时间</th>
             <th>操作</th>
           </tr>
@@ -92,15 +138,30 @@
           {{if .Downloads}}
             {{range .Downloads}}
             <tr>
-              <td><strong>{{.Format}}</strong></td>
-              <td><code>{{slice .ArtifactHash 0 12}}</code></td>
+              <td><span class="badge">{{.Format}}</span></td>
+              <td>
+                <button class="copy-chip" type="button" data-copy="{{.ArtifactHash}}" title="复制完整 SHA-256 指纹">
+                  <span>{{slice .ArtifactHash 0 12}}...</span>
+                  {{icon "copy"}}
+                </button>
+              </td>
               <td>{{fmtTime .CreatedAt}}</td>
-              <td><a class="button button-small button-secondary" href="/me/profile/download/{{.ID}}">下载</a></td>
+              <td>
+                <a class="button button-small button-secondary" href="/me/profile/download/{{.ID}}">
+                  {{icon "download"}}
+                  <span>下载</span>
+                </a>
+              </td>
             </tr>
             {{end}}
           {{else}}
             <tr>
-              <td colspan="4"><div class="empty-state">尚未生成任何连接配置包</div></td>
+              <td colspan="4">
+                <div class="empty-state">
+                  <strong>尚未生成任何连接配置包</strong>
+                  <p>在上方选择格式点击生成后即可在此下载。</p>
+                </div>
+              </td>
             </tr>
           {{end}}
         </tbody>
@@ -111,30 +172,36 @@
   <section class="table-card">
     <div class="card-header">
       <div>
-        <h3 style="margin: 0;">当前活跃会话</h3>
+        <h3 class="card-title">我的当前在线设备</h3>
+        <div class="table-meta">实时展示使用当前账号建立的 VPN 隧道</div>
       </div>
     </div>
     <div class="table-wrap" style="margin-top: 12px;">
       <table>
         <thead>
           <tr>
-            <th>来源地址</th>
-            <th>分配虚拟 IP</th>
-            <th>上线时间</th>
+            <th>公网来源地址</th>
+            <th>隧道虚拟 IP</th>
+            <th>连接建立时间</th>
           </tr>
         </thead>
         <tbody>
           {{if .MySessions}}
             {{range .MySessions}}
             <tr>
-              <td>{{.RemoteAddress}}</td>
-              <td>{{.VirtualAddress}}</td>
+              <td><code>{{.RemoteAddress}}</code></td>
+              <td><span class="status-pill is-up">{{.VirtualAddress}}</span></td>
               <td>{{fmtTime .ConnectedAt}}</td>
             </tr>
             {{end}}
           {{else}}
             <tr>
-              <td colspan="3"><div class="empty-state">当前账号暂无活跃 VPN 连接</div></td>
+              <td colspan="3">
+                <div class="empty-state">
+                  <strong>当前账号暂无活跃在线连接</strong>
+                  <p>客户端连接成功后会在此显示分配的内网地址。</p>
+                </div>
+              </td>
             </tr>
           {{end}}
         </tbody>
