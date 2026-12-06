@@ -1,180 +1,188 @@
 {{define "content"}}
-<section class="hero panel">
-  <div class="hero-header">
-    <div>
-      <span class="badge">{{icon "activity"}}<span>安全审计与在线会话</span></span>
-      <h1>实时洞察活跃隧道与操作审计时间线</h1>
-      <p>支持通过 OpenVPN 管理套接字按账号即时下发断开指令，并支持多维度筛选登录、配置与用户变更记录。</p>
-    </div>
-    <div class="status-row">
-      <span class="badge">在线连接 {{len .OnlineSessions}}</span>
-      <span class="badge">审计条目 <span data-audit-visible-count>{{len .AuditLogs}}</span> / {{len .AuditLogs}}</span>
-      <a class="button button-ghost button-small" href="/audit">
-        {{icon "refresh"}}
-        <span>刷新数据</span>
-      </a>
-    </div>
+<div class="page-header">
+  <div class="page-header-left">
+    <h1>审计与会话</h1>
+    <span class="status-badge-soft">
+      <span class="status-inline {{if gt (len .OnlineSessions) 0}}is-live{{else}}is-ok{{end}}">在线 {{len .OnlineSessions}}</span>
+    </span>
+    <span class="tag-mono">审计 <span data-audit-visible-count>{{len .AuditLogs}}</span> / {{len .AuditLogs}}</span>
   </div>
-</section>
+  <div class="page-header-actions">
+    <a class="icon-btn is-keycap" href="/audit" data-refresh-btn title="刷新数据" aria-label="刷新数据">{{icon "refresh"}}</a>
+  </div>
+</div>
 
-<div class="grid-two" id="sessions">
-  <section class="table-card">
-    <div class="card-header">
-      <div>
-        <h3 class="card-title">当前在线 VPN 客户端</h3>
-        <div class="table-meta">通过 Unix 管理套接字对指定 Common Name 下发即时踢线指令</div>
-      </div>
+<div class="split-band stagger-item" style="--stagger: 0;" id="sessions">
+  <section class="surface-box">
+    <div class="surface-box-head">
+      <h2 class="section-title">在线会话</h2>
+      <span class="tag-mono">{{len .OnlineSessions}}</span>
     </div>
-    <div class="table-wrap" style="margin-top: 12px;">
-      <table>
+    {{if .OnlineSessions}}
+    <div class="table-wrap">
+      <table class="data-table">
+        <colgroup>
+          <col style="width: 24%;"><col style="width: 26%;"><col style="width: 36%;"><col style="width: 14%;">
+        </colgroup>
         <thead>
           <tr>
-            <th>账号</th>
-            <th>来源公网地址</th>
+            <th>用户</th>
             <th>虚拟 IP</th>
-            <th>上线时间</th>
-            <th>流量 (收/发)</th>
-            <th>操作</th>
+            <th class="col-num">发送 / 接收</th>
+            <th class="col-actions">操作</th>
           </tr>
         </thead>
         <tbody>
-          {{if .OnlineSessions}}
-            {{range .OnlineSessions}}
-            <tr>
-              <td><strong>{{.Username}}</strong></td>
-              <td><code>{{.RemoteAddress}}</code></td>
-              <td>
-                <button class="copy-chip" type="button" data-copy="{{.VirtualAddress}}" title="复制虚拟 IP">
-                  <span>{{.VirtualAddress}}</span>
-                  {{icon "copy"}}
+          {{range .OnlineSessions}}
+          <tr>
+            <td class="col-nowrap" title="来源 {{.RemoteAddress}} · 上线 {{fmtTime .ConnectedAt}}">
+              <strong>@{{.Username}}</strong>
+            </td>
+            <td>
+              <button class="inline-copy" type="button" data-copy="{{.VirtualAddress}}" title="复制虚拟 IP" aria-label="复制虚拟 IP">
+                <span class="inline-copy-text">{{.VirtualAddress}}</span>
+                <span data-copy-icon>{{icon "copy"}}</span>
+              </button>
+            </td>
+            <td class="col-num mono">{{bytesHuman .BytesOut}} / {{bytesHuman .BytesIn}}</td>
+            <td class="col-actions">
+              <form class="inline-form" method="post" action="/audit/sessions/{{.Username}}/disconnect" data-confirm="确认断开 @{{.Username}} 的连接？" data-submit-feedback>
+                <input type="hidden" name="csrfToken" value="{{$.CSRFToken}}">
+                <button class="icon-btn is-danger" type="submit" title="断开 @{{.Username}}" aria-label="断开 {{.Username}}">
+                  {{icon "unplug"}}
                 </button>
-              </td>
-              <td>{{fmtTime .ConnectedAt}}</td>
-              <td>{{bytesHuman .BytesIn}} / {{bytesHuman .BytesOut}}</td>
-              <td>
-                <form method="post" action="/audit/sessions/{{.Username}}/disconnect" data-confirm="确认立即强制断开 @{{.Username}} 的当前活跃 VPN 隧道连接吗？">
-                  <input type="hidden" name="csrfToken" value="{{$.CSRFToken}}">
-                  <button class="button button-small button-danger" type="submit">强制断开</button>
-                </form>
-              </td>
-            </tr>
-            {{end}}
-          {{else}}
-            <tr>
-              <td colspan="6">
-                <div class="empty-state">
-                  <strong>当前没有活跃的在线 VPN 会话</strong>
-                  <p>客户端握手成功后将实时同步展示于此列表。</p>
-                </div>
-              </td>
-            </tr>
+              </form>
+            </td>
+          </tr>
           {{end}}
         </tbody>
       </table>
     </div>
+    {{else}}
+    <div class="empty-state">
+      <span class="empty-icon">{{icon "inbox"}}</span>
+      <span class="empty-title">暂无在线会话</span>
+    </div>
+    {{end}}
   </section>
 
-  <section class="table-card">
-    <div class="card-header">
-      <div>
-        <h3 class="card-title">近期认证拦截摘要</h3>
-        <div class="table-meta">自动归集错误密码、已停用账号与过期访问尝试</div>
-      </div>
+  <section class="surface-box">
+    <div class="surface-box-head">
+      <h2 class="section-title">认证拦截</h2>
     </div>
-    <div class="stacked-list" style="margin-top: 14px;">
+    <div class="surface-box-body">
       {{if .AuthFailures}}
+      <div class="alert-strip-list">
         {{range .AuthFailures}}
-        <div class="callout">
-          <div class="status-row">
-            <strong>@{{.ActorUsername}}</strong>
-            <span class="status-pill is-danger">{{.ActionType}}</span>
-          </div>
-          <div class="audit-meta" style="margin-top: 4px;">{{.Summary}} · 来源 <code>{{.RemoteAddr}}</code> · {{fmtTime .CreatedAt}}</div>
+        <div class="alert-strip is-danger">
+          <strong>@{{.ActorUsername}} · {{.Summary}}</strong>
+          <span class="mono">{{.RemoteAddr}} · {{fmtTime .CreatedAt}}</span>
         </div>
         {{end}}
+      </div>
       {{else}}
-        <div class="empty-state">
-          <span class="metric-icon">{{icon "shield"}}</span>
-          <strong>近期无认证失败事件</strong>
-          <p>未检测到异常密码尝试或过期客户端重连请求。</p>
-        </div>
+      <div class="empty-state" style="padding: 20px;">
+        <span class="empty-icon">{{icon "check"}}</span>
+        <span class="empty-title">暂无拦截记录</span>
+      </div>
       {{end}}
     </div>
   </section>
 </div>
 
-<section class="table-card">
-  <div class="toolbar">
-    <div>
-      <h3 class="card-title">不可篡改操作审计时间线</h3>
-      <div class="table-meta">按事件域快速筛选或展开查看完整结构化上下文</div>
-    </div>
-
-    <div class="inline-actions">
-      <div class="segmented" role="tablist" aria-label="审计分类筛选">
-        <button class="seg-btn is-active" type="button" data-audit-cat="all">全部事件</button>
-        <button class="seg-btn" type="button" data-audit-cat="auth.">身份认证</button>
-        <button class="seg-btn" type="button" data-audit-cat="user.">账号管理</button>
-        <button class="seg-btn" type="button" data-audit-cat="config.">服务配置</button>
-        <button class="seg-btn" type="button" data-audit-cat="profile.">连接分发</button>
-      </div>
-      <div class="search-box">
-        {{icon "search"}}
-        <input type="search" data-audit-filter placeholder="搜索操作人、IP 或摘要...">
-      </div>
-    </div>
+<div class="toolbar stagger-item" style="--stagger: 1; margin-top: 8px;">
+  <div class="segmented" data-seg-id="audit-cat" role="tablist" aria-label="审计事件分类">
+    <button class="seg-btn is-active" type="button" role="tab" aria-selected="true" data-audit-cat="all">全部</button>
+    <button class="seg-btn" type="button" role="tab" aria-selected="false" data-audit-cat="auth.,vpn.">认证</button>
+    <button class="seg-btn" type="button" role="tab" aria-selected="false" data-audit-cat="user.">账号</button>
+    <button class="seg-btn" type="button" role="tab" aria-selected="false" data-audit-cat="config.">配置</button>
+    <button class="seg-btn" type="button" role="tab" aria-selected="false" data-audit-cat="session.">会话</button>
+    <button class="seg-btn" type="button" role="tab" aria-selected="false" data-audit-cat="profile.">连接包</button>
   </div>
 
-  <div class="table-wrap" style="margin-top: 14px;">
-    <table>
+  <div class="toolbar-right">
+    <div class="search-box">
+      <span class="search-ico">{{icon "search"}}</span>
+      <input type="search" data-audit-filter placeholder="搜索主体、事件或 IP...">
+      <button class="icon-btn search-clear" type="button" data-clear-audit-search hidden title="清空搜索" aria-label="清空搜索">{{icon "close"}}</button>
+    </div>
+  </div>
+</div>
+
+<div class="table-card stagger-item" style="--stagger: 2;">
+  {{if .AuditLogs}}
+  <div class="table-wrap">
+    <table class="data-table min-w-audit">
+      <colgroup>
+        <col style="width: 16%;"><col style="width: 12%;"><col style="width: 18%;"><col style="width: 16%;"><col style="width: 32%;"><col style="width: 6%;">
+      </colgroup>
       <thead>
         <tr>
-          <th>发生时间</th>
-          <th>操作主体</th>
-          <th>事件类型</th>
-          <th>来源地址</th>
-          <th>事件摘要与上下文详情</th>
+          <th>时间</th>
+          <th>主体</th>
+          <th>事件</th>
+          <th>来源 IP</th>
+          <th>摘要</th>
+          <th class="col-actions">详情</th>
         </tr>
       </thead>
       <tbody>
-        {{if .AuditLogs}}
-          {{range .AuditLogs}}
-          <tr data-audit-row data-audit-action="{{.ActionType}}" data-audit-search="{{.ActorUsername}} {{.ActorRole}} {{.ActionType}} {{.TargetType}} {{.RemoteAddr}} {{.Summary}} {{.DetailsJSON}}">
-            <td style="white-space: nowrap;">{{fmtTime .CreatedAt}}</td>
-            <td>
-              <strong>{{.ActorUsername}}</strong>
-              <small>({{.ActorRole}})</small>
-            </td>
-            <td><span class="badge">{{.ActionType}}</span></td>
-            <td><code>{{.RemoteAddr}}</code></td>
-            <td>
-              <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px;">
-                <span>{{.Summary}}</span>
-                {{if and .DetailsJSON (ne .DetailsJSON "{}")}}
-                <button class="button button-ghost button-small" type="button" data-toggle-details>详情</button>
-                {{end}}
+        {{range .AuditLogs}}
+        <tr
+          class="audit-row"
+          data-audit-row
+          data-audit-id="{{.ID}}"
+          data-audit-action="{{.ActionType}}"
+          data-audit-search="{{.ActorUsername}} {{.ActorRole}} {{.ActionType}} {{.TargetType}} {{.RemoteAddr}} {{.Summary}} {{.DetailsJSON}}">
+          <td class="col-nowrap mono">{{fmtTime .CreatedAt}}</td>
+          <td class="col-nowrap" title="{{.ActorRole}}">@{{.ActorUsername}}</td>
+          <td class="col-nowrap mono">{{.ActionType}}</td>
+          <td class="col-nowrap mono">{{.RemoteAddr}}</td>
+          <td><span class="cell-ellipsis" title="{{.Summary}}">{{.Summary}}</span></td>
+          <td class="col-actions">
+            {{if and .DetailsJSON (ne .DetailsJSON "{}")}}
+            <button class="icon-btn" type="button" data-toggle-details="{{.ID}}" aria-expanded="false" title="展开详情" aria-label="展开详情">
+              {{icon "chevron-down"}}
+            </button>
+            {{end}}
+          </td>
+        </tr>
+        {{if and .DetailsJSON (ne .DetailsJSON "{}")}}
+        <tr class="audit-detail-row" data-audit-detail-for="{{.ID}}" hidden>
+          <td colspan="6">
+            <div class="audit-detail-panel" data-raw-json="{{.DetailsJSON}}">
+              <div class="audit-detail-head">
+                <span class="mono">事件详情 · {{.ActionType}}</span>
+                <div class="row-actions">
+                  <button class="tbl-text-btn" type="button" data-audit-mode-toggle style="color: var(--text-secondary);">JSON</button>
+                  <button class="icon-btn" type="button" data-copy="{{.DetailsJSON}}" title="复制 JSON" aria-label="复制 JSON">
+                    <span data-copy-icon>{{icon "copy"}}</span>
+                  </button>
+                </div>
               </div>
-              {{if and .DetailsJSON (ne .DetailsJSON "{}")}}
-              <pre class="json-details" hidden>{{.DetailsJSON}}</pre>
-              {{end}}
-            </td>
-          </tr>
-          {{end}}
-        {{else}}
-          <tr>
-            <td colspan="5">
-              <div class="empty-state">
-                <strong>暂无审计日志记录</strong>
-              </div>
-            </td>
-          </tr>
+              <dl class="audit-kv" data-audit-kv-view></dl>
+              <pre class="audit-json-pre" data-audit-json-view hidden>{{.DetailsJSON}}</pre>
+            </div>
+          </td>
+        </tr>
+        {{end}}
         {{end}}
       </tbody>
     </table>
-    <div class="empty-state" data-audit-filter-empty style="display: none;">
-      <strong>没有符合筛选条件的审计记录</strong>
-      <p>可切换上方事件分类标签或调整搜索关键词。</p>
-    </div>
   </div>
-</section>
+
+  <div data-audit-pager></div>
+
+  <div class="empty-state" data-audit-filter-empty hidden>
+    <span class="empty-icon">{{icon "search"}}</span>
+    <span class="empty-title">无匹配审计记录</span>
+    <button class="btn btn-sm" type="button" data-reset-audit-filter>{{icon "rotate-ccw"}}<span>重置筛选</span></button>
+  </div>
+  {{else}}
+  <div class="empty-state">
+    <span class="empty-icon">{{icon "inbox"}}</span>
+    <span class="empty-title">暂无审计日志</span>
+  </div>
+  {{end}}
+</div>
 {{end}}

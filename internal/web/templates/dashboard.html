@@ -1,203 +1,259 @@
 {{define "content"}}
-<section class="hero panel">
-  <div class="hero-header">
-    <div>
-      <span class="badge">{{icon "server"}}<span>管理员运行总览</span></span>
-      <h1>{{.Dashboard.ServiceName}}</h1>
-      <p>实时汇聚客户端在线连接、数据库引擎健康度、配置快照状态与安全审计轨迹。</p>
+<div class="page-header">
+  <div class="page-header-left">
+    <h1>运行总览</h1>
+    <span class="status-badge-soft {{if eq (statusTone .Dashboard.ServiceState) "is-warn"}}is-warn{{else if eq (statusTone .Dashboard.ServiceState) "is-danger"}}is-danger{{end}}">
+      <span class="status-inline {{if eq (statusTone .Dashboard.ServiceState) "is-ok"}}is-live{{else}}{{statusTone .Dashboard.ServiceState}}{{end}}">{{statusLabel .Dashboard.ServiceState}}</span>
+    </span>
+    <span class="header-meta">{{.Dashboard.ServiceName}}</span>
+  </div>
+  <div class="page-header-actions">
+    <a class="icon-btn is-keycap" href="/dashboard" data-refresh-btn title="刷新状态" aria-label="刷新状态">{{icon "refresh"}}</a>
+  </div>
+</div>
+
+<section class="metric-strip stagger-item" style="--stagger: 0;" aria-label="核心运行指标">
+  <div class="metric-cell">
+    <div class="metric-main">
+      <span class="metric-label">在线会话</span>
+      <div class="metric-value-row">
+        <strong class="metric-value {{if gt .Dashboard.OnlineCount 0}}is-ok{{end}}">{{.Dashboard.OnlineCount}}</strong>
+        <span class="metric-sub">活跃隧道</span>
+      </div>
     </div>
-    <div class="status-row">
-      <span class="status-pill {{statusTone .Dashboard.ServiceState}}">{{.Dashboard.ServiceState}}</span>
-      <span class="badge">配置 {{.Dashboard.ConfigForm.Version}}</span>
-      <a class="button button-ghost button-small" href="/dashboard" title="刷新实时状态">
-        {{icon "refresh"}}
-        <span>刷新</span>
-      </a>
+    <svg class="metric-spark" viewBox="0 0 68 28" aria-hidden="true">
+      <path d="{{if gt .Dashboard.OnlineCount 0}}M 2 22 C 16 20, 24 14, 36 16 C 46 18, 54 8, 65 7{{else}}M 2 20 L 65 20{{end}}" fill="none" stroke="#10b981" stroke-width="1.75" stroke-linecap="round"/>
+      <circle cx="65" cy="{{if gt .Dashboard.OnlineCount 0}}7{{else}}20{{end}}" r="2.5" fill="#10b981"/>
+    </svg>
+  </div>
+
+  <div class="metric-cell">
+    <div class="metric-main">
+      <span class="metric-label">活跃账号</span>
+      <div class="metric-value-row">
+        <strong class="metric-value">{{.Dashboard.EnabledUsers}}</strong>
+        <span class="metric-sub">已启用</span>
+      </div>
     </div>
+    <svg class="metric-spark" viewBox="0 0 68 28" aria-hidden="true">
+      <path d="{{if gt .Dashboard.EnabledUsers 0}}M 2 21 C 18 20, 28 15, 42 12 C 52 10, 58 8, 65 8{{else}}M 2 20 L 65 20{{end}}" fill="none" stroke="#2563eb" stroke-width="1.75" stroke-linecap="round"/>
+      <circle cx="65" cy="{{if gt .Dashboard.EnabledUsers 0}}8{{else}}20{{end}}" r="2.5" fill="#2563eb"/>
+    </svg>
+  </div>
+
+  <div class="metric-cell">
+    <div class="metric-main">
+      <span class="metric-label">24h 认证拦截</span>
+      <div class="metric-value-row">
+        <strong class="metric-value {{if gt .Dashboard.FailedAuthCount24h 0}}is-danger{{end}}">{{.Dashboard.FailedAuthCount24h}}</strong>
+        <a class="link-inline" href="/audit"><span>查看</span>{{icon "chevron-right"}}</a>
+      </div>
+    </div>
+    <svg class="metric-spark" viewBox="0 0 68 28" aria-hidden="true">
+      <path d="{{if gt .Dashboard.FailedAuthCount24h 0}}M 2 22 C 16 22, 26 10, 36 18 C 46 24, 54 6, 65 11{{else}}M 2 20 L 65 20{{end}}" fill="none" stroke="{{if gt .Dashboard.FailedAuthCount24h 0}}#ef4444{{else}}#cbd5e1{{end}}" stroke-width="1.75" stroke-linecap="round"/>
+      <circle cx="65" cy="{{if gt .Dashboard.FailedAuthCount24h 0}}11{{else}}20{{end}}" r="2.5" fill="{{if gt .Dashboard.FailedAuthCount24h 0}}#ef4444{{else}}#cbd5e1{{end}}"/>
+    </svg>
+  </div>
+
+  <div class="metric-cell">
+    <div class="metric-main">
+      <span class="metric-label">生效配置</span>
+      <div class="metric-value-row">
+        <strong class="metric-value mono">v{{.Dashboard.ConfigForm.Version}}</strong>
+        <span class="metric-sub">{{.Dashboard.RollbackReadyCount}} 快照</span>
+      </div>
+    </div>
+    <span class="tag-mono">{{.Dashboard.ConfigForm.Protocol}} · {{.Dashboard.ConfigForm.Port}}</span>
   </div>
 </section>
 
-<section class="metric-grid">
-  <article class="metric">
-    <div class="metric-top">
-      <span class="stat-label">在线 VPN 会话</span>
-      <span class="metric-icon">{{icon "activity"}}</span>
+<section
+  class="telemetry-panel stagger-item"
+  style="--stagger: 1;"
+  data-telemetry-panel
+  data-init-rx="{{sumBytesIn .Dashboard.OnlineSessions}}"
+  data-init-tx="{{sumBytesOut .Dashboard.OnlineSessions}}"
+  aria-label="实时隧道流量趋势">
+  <div class="telemetry-head">
+    <div class="telemetry-title-group">
+      <h2 class="section-title">实时隧道流量</h2>
+      <div class="telemetry-legend">
+        <span class="legend-item">
+          <i class="legend-swatch" style="background: #2563eb;"></i>
+          <span>发送 TX <strong data-telemetry-tx-readout>{{bytesHuman (sumBytesOut .Dashboard.OnlineSessions)}}</strong></span>
+        </span>
+        <span class="legend-item">
+          <i class="legend-swatch" style="background: #10b981;"></i>
+          <span>接收 RX <strong data-telemetry-rx-readout>{{bytesHuman (sumBytesIn .Dashboard.OnlineSessions)}}</strong></span>
+        </span>
+      </div>
     </div>
-    <div class="metric-value" data-countup="{{.Dashboard.OnlineCount}}">{{.Dashboard.OnlineCount}}</div>
-    <div class="meta">实时读取管理套接字与状态表</div>
-  </article>
-
-  <article class="metric">
-    <div class="metric-top">
-      <span class="stat-label">活跃启用账号</span>
-      <span class="metric-icon is-sky">{{icon "users"}}</span>
+    <div class="segmented is-sm" data-seg-id="dash-telemetry" role="tablist" aria-label="图表视图">
+      <button class="seg-btn is-active" type="button" role="tab" aria-selected="true" data-telemetry-mode="rate">实时速率</button>
+      <button class="seg-btn" type="button" role="tab" aria-selected="false" data-telemetry-mode="total">累计吞吐</button>
     </div>
-    <div class="metric-value" data-countup="{{.Dashboard.EnabledUsers}}">{{.Dashboard.EnabledUsers}}</div>
-    <div class="meta">已同步至只读认证缓存</div>
-  </article>
-
-  <article class="metric">
-    <div class="metric-top">
-      <span class="stat-label">24h 认证拦截</span>
-      <span class="metric-icon is-warn">{{icon "alert"}}</span>
-    </div>
-    <div class="metric-value" data-countup="{{.Dashboard.FailedAuthCount24h}}">{{.Dashboard.FailedAuthCount24h}}</div>
-    <div class="meta">识别错误口令或过期连接请求</div>
-  </article>
-
-  <article class="metric">
-    <div class="metric-top">
-      <span class="stat-label">可回滚配置快照</span>
-      <span class="metric-icon">{{icon "sliders"}}</span>
-    </div>
-    <div class="metric-value" data-countup="{{.Dashboard.RollbackReadyCount}}">{{.Dashboard.RollbackReadyCount}}</div>
-    <div class="meta">存储后端：{{.Dashboard.DatabaseDriver}}</div>
-  </article>
+  </div>
+  <div class="chart-stage" data-telemetry-stage></div>
 </section>
 
-<div class="grid-two">
-  <section class="panel">
-    <div class="panel-header">
-      <div>
-        <h3 class="card-title">网络与加密参数摘要</h3>
-        <div class="table-meta">最近应用时间：{{fmtTimePtr .Dashboard.LastAppliedAt}}</div>
+<div class="split-band stagger-item" style="--stagger: 2;">
+  <section class="surface-box">
+    <div class="surface-box-head">
+      <div class="section-head-left">
+        <h2 class="section-title">运行参数</h2>
+        <span class="header-meta">更新于 {{fmtTimePtr .Dashboard.LastAppliedAt}}</span>
       </div>
-      <div class="inline-actions">
-        <a class="button button-secondary button-small" href="/config">{{icon "sliders"}}<span>编辑配置</span></a>
-        <a class="button button-ghost button-small" href="/users">{{icon "users"}}<span>管理账号</span></a>
-      </div>
+      <a class="link-inline" href="/config"><span>编辑配置</span>{{icon "chevron-right"}}</a>
     </div>
-    <div class="kv-grid" style="margin-top: 16px;">
-      <div class="kv">
-        <small>监听地址与端口</small>
-        <strong data-copy-text="{{.Dashboard.ConfigForm.BindAddress}}:{{.Dashboard.ConfigForm.Port}}" title="点击复制">{{.Dashboard.ConfigForm.BindAddress}}:{{.Dashboard.ConfigForm.Port}} ({{.Dashboard.ConfigForm.Protocol}})</strong>
-      </div>
-      <div class="kv">
-        <small>虚拟隧道子网</small>
-        <strong>{{.Dashboard.ConfigForm.Network}}</strong>
-      </div>
-      <div class="kv">
-        <small>控制通道保护</small>
-        <strong>{{.Dashboard.ConfigForm.TLSMode}} · {{.Dashboard.ConfigForm.Auth}}</strong>
-      </div>
-      <div class="kv">
-        <small>数据通道算法套件</small>
-        <strong>{{.Dashboard.ConfigForm.DataCiphers}}</strong>
-      </div>
-      <div class="kv">
-        <small>推送 DNS 服务</small>
-        <strong>{{if .Dashboard.ConfigForm.DNSServers}}{{.Dashboard.ConfigForm.DNSServers}}{{else}}未配置{{end}}</strong>
-      </div>
-      <div class="kv">
-        <small>CCD 客户端目录</small>
-        <strong>{{.Dashboard.ConfigForm.CCDPath}}</strong>
+    <div class="surface-box-body">
+      <div class="kv-list">
+        <div class="kv-row">
+          <span class="kv-label">监听端点</span>
+          <div class="kv-val">
+            <button class="inline-copy" type="button" data-copy="{{.Dashboard.ConfigForm.BindAddress}}:{{.Dashboard.ConfigForm.Port}}" title="复制监听端点" aria-label="复制监听端点">
+              <span class="inline-copy-text">{{.Dashboard.ConfigForm.BindAddress}}:{{.Dashboard.ConfigForm.Port}} ({{.Dashboard.ConfigForm.Protocol}})</span>
+              <span data-copy-icon>{{icon "copy"}}</span>
+            </button>
+          </div>
+        </div>
+        <div class="kv-row">
+          <span class="kv-label">虚拟子网</span>
+          <div class="kv-val mono">{{.Dashboard.ConfigForm.Network}}</div>
+        </div>
+        <div class="kv-row">
+          <span class="kv-label">TLS 控制通道</span>
+          <div class="kv-val mono">{{.Dashboard.ConfigForm.TLSMode}} · {{.Dashboard.ConfigForm.Auth}}</div>
+        </div>
+        <div class="kv-row">
+          <span class="kv-label">数据加密套件</span>
+          <div class="kv-val mono">{{.Dashboard.ConfigForm.DataCiphers}}</div>
+        </div>
+        <div class="kv-row">
+          <span class="kv-label">推送 DNS</span>
+          <div class="kv-val mono">{{if .Dashboard.ConfigForm.DNSServers}}{{.Dashboard.ConfigForm.DNSServers}}{{else}}—{{end}}</div>
+        </div>
+        <div class="kv-row">
+          <span class="kv-label">CCD 目录</span>
+          <div class="kv-val mono">{{.Dashboard.ConfigForm.CCDPath}}</div>
+        </div>
       </div>
     </div>
   </section>
 
-  <section class="panel">
-    <div class="panel-header">
-      <div>
-        <h3 class="card-title">健康巡检与安全提醒</h3>
-        <div class="table-meta">自动诊断运行环境与认证异常</div>
+  <section class="surface-box">
+    <div class="surface-box-head">
+      <div class="section-head-left"><h2 class="section-title">安全态势</h2></div>
+      <a class="link-inline" href="/audit"><span>审计日志</span>{{icon "chevron-right"}}</a>
+    </div>
+    <div class="surface-box-body">
+      <div class="alert-strip-list">
+        {{if .Dashboard.Alerts}}
+          {{range .Dashboard.Alerts}}
+          <div class="alert-strip {{statusTone .Level}}">
+            <strong>{{.Title}}</strong>
+            <span>{{.Message}}</span>
+          </div>
+          {{end}}
+        {{else}}
+          <div class="alert-strip is-ok">
+            <strong>配置与认证快照运行正常</strong>
+            <span>当前引擎 {{.Dashboard.DatabaseDriver}}，未检测到异常撞库或配置偏差</span>
+          </div>
+        {{end}}
       </div>
     </div>
-    {{if .Dashboard.Alerts}}
-    <div class="stacked-list" style="margin-top: 16px;">
-      {{range .Dashboard.Alerts}}
-      <div class="callout">
-        <div class="status-row">
-          <strong>{{.Title}}</strong>
-          <span class="status-pill {{statusTone .Level}}">{{.Level}}</span>
-        </div>
-        <div class="hint" style="margin-top: 6px;">{{.Message}}</div>
-      </div>
-      {{end}}
-    </div>
-    {{else}}
-    <div class="empty-state" style="margin-top: 12px;">
-      <span class="metric-icon">{{icon "shield"}}</span>
-      <strong>当前各项安全指标均处于健康区间</strong>
-      <p>未发现异常撞库尝试或高风险配置偏差。</p>
-    </div>
-    {{end}}
   </section>
 </div>
 
-<div class="grid-two">
-  <section class="table-card">
-    <div class="card-header">
-      <div>
-        <h3 class="card-title">实时活跃隧道</h3>
-        <div class="table-meta">客户端来源 IP、分配内网地址与双向吞吐量</div>
-      </div>
-      <a class="button button-ghost button-small" href="/audit#sessions">会话管理</a>
+<section class="section-block stagger-item" style="--stagger: 3;">
+  <div class="section-head">
+    <div class="section-head-left">
+      <h2 class="section-title">在线会话</h2>
+      <span class="tag-mono">{{len .Dashboard.OnlineSessions}}</span>
     </div>
-    <div class="table-wrap" style="margin-top: 12px;">
-      <table>
+    <a class="link-inline" href="/audit#sessions"><span>管理会话</span>{{icon "chevron-right"}}</a>
+  </div>
+  <div class="table-card">
+    {{if .Dashboard.OnlineSessions}}
+    <div class="table-wrap">
+      <table class="data-table">
+        <colgroup>
+          <col style="width: 20%;"><col style="width: 24%;"><col style="width: 18%;"><col style="width: 20%;"><col style="width: 18%;">
+        </colgroup>
         <thead>
           <tr>
-            <th>账号</th>
-            <th>来源地址</th>
+            <th>用户</th>
+            <th>来源 IP</th>
             <th>虚拟 IP</th>
-            <th>上下行流量</th>
+            <th class="col-num">发送 / 接收</th>
+            <th class="col-num">上线时间</th>
           </tr>
         </thead>
         <tbody>
-          {{if .Dashboard.OnlineSessions}}
-            {{range .Dashboard.OnlineSessions}}
-            <tr>
-              <td><strong>{{.Username}}</strong></td>
-              <td><code>{{.RemoteAddress}}</code></td>
-              <td>
-                <button class="copy-chip" type="button" data-copy="{{.VirtualAddress}}" title="复制虚拟 IP">
-                  <span>{{.VirtualAddress}}</span>
-                  {{icon "copy"}}
-                </button>
-              </td>
-              <td>{{bytesHuman .BytesIn}} / {{bytesHuman .BytesOut}}</td>
-            </tr>
-            {{end}}
-          {{else}}
-            <tr>
-              <td colspan="4">
-                <div class="empty-state">
-                  <strong>当前暂无活跃 VPN 客户端连接</strong>
-                  <p>客户端建立连接后将自动同步展示于此处。</p>
-                </div>
-              </td>
-            </tr>
+          {{range .Dashboard.OnlineSessions}}
+          <tr>
+            <td class="col-nowrap">
+              <div class="user-ident-cell">
+                <span class="user-mini-avatar {{avatarTone .Username}}">{{initial .Username}}</span>
+                <strong>@{{.Username}}</strong>
+              </div>
+            </td>
+            <td class="mono"><span class="cell-ellipsis" title="{{.RemoteAddress}}">{{.RemoteAddress}}</span></td>
+            <td>
+              <button class="inline-copy" type="button" data-copy="{{.VirtualAddress}}" title="复制虚拟 IP" aria-label="复制虚拟 IP">
+                <span class="inline-copy-text">{{.VirtualAddress}}</span>
+                <span data-copy-icon>{{icon "copy"}}</span>
+              </button>
+            </td>
+            <td class="col-num mono">{{bytesHuman .BytesOut}} / {{bytesHuman .BytesIn}}</td>
+            <td class="col-num mono">{{fmtTime .ConnectedAt}}</td>
+          </tr>
           {{end}}
         </tbody>
       </table>
     </div>
-  </section>
+    {{else}}
+    <div class="empty-state">
+      <span class="empty-icon">{{icon "inbox"}}</span>
+      <span class="empty-title">暂无在线会话</span>
+    </div>
+    {{end}}
+  </div>
+</section>
 
-  <section class="table-card">
-    <div class="card-header">
-      <div>
-        <h3 class="card-title">最近操作轨迹</h3>
-        <div class="table-meta">关键登录、配置变更与账号授权动态</div>
-      </div>
-      <a class="button button-ghost button-small" href="/audit">全部审计</a>
+<section class="section-block stagger-item" style="--stagger: 4;">
+  <div class="section-head">
+    <div class="section-head-left"><h2 class="section-title">最近审计</h2></div>
+    <a class="link-inline" href="/audit"><span>查看全部</span>{{icon "chevron-right"}}</a>
+  </div>
+  <div class="table-card">
+    {{if .Dashboard.RecentAuditLogs}}
+    <div class="table-wrap">
+      <table class="data-table">
+        <colgroup>
+          <col style="width: 18%;"><col style="width: 14%;"><col style="width: 20%;"><col style="width: 48%;">
+        </colgroup>
+        <thead>
+          <tr><th>时间</th><th>主体</th><th>事件</th><th>摘要</th></tr>
+        </thead>
+        <tbody>
+          {{range .Dashboard.RecentAuditLogs}}
+          <tr>
+            <td class="col-nowrap mono">{{fmtTime .CreatedAt}}</td>
+            <td class="col-nowrap">@{{.ActorUsername}}</td>
+            <td class="col-nowrap mono">{{.ActionType}}</td>
+            <td><span class="cell-ellipsis" title="{{.Summary}}">{{.Summary}}</span></td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
     </div>
-    <div class="stacked-list" style="margin-top: 14px;">
-      {{if .Dashboard.RecentAuditLogs}}
-        {{range .Dashboard.RecentAuditLogs}}
-        <div class="callout">
-          <div class="status-row">
-            <strong>{{.Summary}}</strong>
-            <span class="meta">{{fmtTime .CreatedAt}}</span>
-          </div>
-          <div class="audit-meta" style="margin-top: 4px;">{{.ActorUsername}} ({{.ActorRole}}) · <code>{{.ActionType}}</code> · {{.RemoteAddr}}</div>
-        </div>
-        {{end}}
-      {{else}}
-        <div class="empty-state">
-          <strong>暂无操作审计事件</strong>
-        </div>
-      {{end}}
+    {{else}}
+    <div class="empty-state">
+      <span class="empty-icon">{{icon "inbox"}}</span>
+      <span class="empty-title">暂无审计记录</span>
     </div>
-  </section>
-</div>
+    {{end}}
+  </div>
+</section>
 {{end}}
