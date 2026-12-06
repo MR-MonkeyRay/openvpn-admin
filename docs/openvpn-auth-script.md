@@ -1,139 +1,79 @@
-# OpenVPN 用户名密码认证脚本说明
+# OpenVPN 静态认证器 (`openvpn-auth-verify`) 说明
 
-本文档说明当前仓库中 OpenVPN 用户名密码认证脚本的接入方式、输入格式与现状。
+本文档说明 OpenVPN Admin 重构版中 `auth-user-pass-verify` 认证器的工作原理、双数据源模式、标准退出码与本地排障方法。
 
-对应文件：
+对应源码位置：
 
-- 脚本入口：`scripts/auth_verify.mjs`
-- 认证逻辑：`src/lib/auth-verify.js`
+- CLI 入口：`cmd/openvpn-auth-verify/main.go`
+- 缓存同步与校验逻辑：`internal/authcache/authcache.go`
+- 容器包装脚本：`deployments/openvpn/auth_verify`
 
-## 1. 接入方式
+## 1. OpenVPN 接入方式
 
-OpenVPN 通过以下指令调用认证脚本：
+在受管的 `server.conf` 中，OpenVPN 以 `via-file` 模式调用外部认证程序：
 
 ```conf
 script-security 2
+verify-client-cert none
+username-as-common-name
 auth-user-pass-verify /etc/openvpn/scripts/auth_verify via-file
 ```
 
-其中脚本路径由部署时卷映射或宿主机路径决定；在当前默认配置中，
-Web UI 生成的 `server.conf` 会写入上面的 `via-file` 模式。
+当客户端发起连接或密钥重协商时，OpenVPN 会创建包含两行内容（第一行为用户名，第二行为密码）的临时文件，并将该文件路径作为第一个位置参数传递给 `/etc/openvpn/scripts/auth_verify`，后者直接 `exec` 调用纯 Go 静态二进制 `/usr/local/bin/openvpn-auth-verify`。
 
-## 2. 输入格式
+相较于早期依赖 Node.js 运行时的脚本实现，静态 Go 二进制启动耗时低于毫秒级，且无需在 VPN 容器内安装任何语言解释器。
 
-`via-file` 模式下，OpenVPN 会把临时文件路径作为脚本第一个参数传入。
+## 2. 支持的认证数据源
 
-临时文件内容为两行：
+`openvpn-auth-verify` 原生支持两种后端数据源（通过 `-driver` 或环境变量 `AUTH_DB_DRIVER` 切换）：
 
-```text
-<username>
-<password>
-```
+### 2.1 只读 SQLite 快照模式（默认推荐，`AUTH_DB_DRIVER=sqlite`）
 
-`scripts/auth_verify.mjs` 会读取该文件，并把用户名/密码交给
-`src/lib/auth-verify.js` 校验。
+- 默认路径：`/var/lib/openvpn-admin/auth-cache.db`（可通过 `AUTH_CACHE_DB_PATH` 或 `-cache-path` 覆盖）。
+- `openvpn-admin` 在创建用户、修改状态、重置密码及服务启动自检时，会自动将最小凭据投影同步写入 `auth-cache.db`（采用 `journal_mode=DELETE`，兼容 `:ro` 只读卷挂载）。
+- 优势：即使 `openvpn-admin` 主业务库采用外部 MySQL 5.7，`openvpn` 容器也无需访问数据库网络或持有数据库凭据。
 
-## 3. 当前认证数据来源
+### 2.2 MySQL 5.7+ 直连模式（`AUTH_DB_DRIVER=mysql`）
 
-当前实现使用独立 SQLite 认证缓存库，而不是直接访问主业务表。
-
-默认路径通常为：
-
-```text
-/var/lib/openvpn-admin/auth-cache.db
-```
-
-也可以通过环境变量覆盖：
+适用于 `openvpn` 与 `openvpn-admin` 分离部署在无共享存储的不同节点上的场景：
 
 ```bash
-AUTH_CACHE_DB_PATH=/path/to/auth-cache.db
+AUTH_DB_DRIVER=mysql \
+AUTH_MYSQL_DSN="openvpn_auth_ro:password@tcp(10.0.0.15:3306)/openvpn_admin?charset=utf8mb4&allowNativePasswords=true" \
+openvpn-auth-verify /tmp/ovpn-cred.txt
 ```
 
-缓存表结构为：
+建议按 `scripts/mysql57-init.sql` 为认证器分配仅具备 `SELECT ON openvpn_admin.auth_cache` 权限的最小只读账号 `openvpn_auth_ro`。
 
-```sql
-CREATE TABLE auth_cache (
-  user_id TEXT PRIMARY KEY,
-  username TEXT NOT NULL UNIQUE,
-  password_hash TEXT NOT NULL,
-  status TEXT NOT NULL,
-  expires_at TEXT,
-  exported_at TEXT NOT NULL
-);
-```
+## 3. 认证判定条件
 
-字段说明：
+认证器按顺序校验以下全部条件，任一不满足即拒绝连接：
 
-- `username`：VPN 登录用户名
-- `password_hash`：密码哈希
-- `status`：当前用户状态，如 `active` / `disabled` / `deleted`
-- `expires_at`：到期时间，为空表示不过期
-- `exported_at`：最近一次同步到缓存的时间
+1. 凭据文件格式合法且用户名、密码均非空；
+2. `auth_cache` 中存在匹配的 `username`；
+3. 账号 `status` 为 `active`（非 `disabled` 或 `deleted`）；
+4. 若设置了 `expires_at`，当前 UTC 时间早于到期时间；
+5. Argon2id 密码哈希通过恒定时间（Constant-Time）比对。
 
-## 4. 当前脚本行为
+## 4. 标准退出码契约（`sysexits.h`）
 
-当前认证脚本会执行以下步骤：
+| 退出码 | 常量语义 | 触发场景 |
+| :---: | :--- | :--- |
+| `0` | `EXIT_SUCCESS` | 用户名、状态、有效期与 Argon2id 密码全部校验通过 |
+| `1` | `EXIT_REJECTED` | 用户不存在、已禁用/删除、已过期或密码错误 |
+| `64` | `EX_USAGE` | 缺少凭据文件路径参数、命令行标志非法或未提供必需 DSN |
+| `70` | `EX_SOFTWARE` | 认证缓存库文件不存在/不可读或数据库连接查询异常 |
 
-1. 读取用户名与密码文件
-2. 以只读方式打开认证缓存库
-3. 按用户名查询 `auth_cache`
-4. 校验以下条件：
-   - 用户存在
-   - 用户未被 `disabled`
-   - 用户未被 `deleted`
-   - 用户未过期
-   - 密码哈希校验通过
-5. 返回成功或失败
+安全约束：认证器在任何错误分支下均绝不向 `stdout` / `stderr` 输出明文密码或凭据文件内容。
 
-## 5. 当前退出码现状
-
-**按当前仓库实现**，`scripts/auth_verify.mjs` 的退出码行为如下：
-
-- `0`：认证成功
-- `1`：认证失败
-- `1`：脚本缺少必需参数时也会直接退出
-
-也就是说，当前实现尚未区分“输入无效”和“内部依赖异常”等更细分错误码；
-运维排障时应结合 OpenVPN 日志与本地自测一起判断。
-
-## 6. 与 Web UI 的同步关系
-
-当前应用在以下动作后会刷新认证缓存：
-
-- 创建用户
-- 重置密码
-- 启用/禁用用户
-- 删除用户
-- 更新用户资料中与认证相关的字段
-
-因此 OpenVPN 认证脚本读取的是一份面向认证场景的只读缓存，而非管理 UI 的完整数据表。
-
-## 7. 部署建议
-
-- 认证缓存文件应仅允许应用写入、认证脚本只读访问
-- `auth_verify` 应设置为可执行
-- 不要在脚本日志中打印明文密码
-- 变更脚本或缓存路径后，应重新确认 `server.conf` 中的
-  `auth-user-pass-verify` 指令是否仍指向正确位置
-
-## 8. 本地自测建议
-
-可在本地准备一个两行格式的凭据文件，再执行脚本：
+## 5. 本地命令行自测
 
 ```bash
-printf 'alice\nsecret\n' > /tmp/ovpn-cred.txt
-AUTH_CACHE_DB_PATH=./data/auth-cache.db node scripts/auth_verify.mjs /tmp/ovpn-cred.txt
+printf 'alice\nvpn-secret-password\n' > /tmp/ovpn-cred.txt
+chmod 0600 /tmp/ovpn-cred.txt
+
+AUTH_CACHE_DB_PATH=./data/auth-cache.db ./bin/openvpn-auth-verify /tmp/ovpn-cred.txt
+echo "exit code: $?"
+
+rm -f /tmp/ovpn-cred.txt
 ```
-
-然后检查退出码：
-
-```bash
-echo $?
-```
-
-如果认证失败，可继续检查：
-
-- `auth-cache.db` 中是否存在对应用户
-- 用户状态是否为 `active`
-- `expires_at` 是否已过期
-- 缓存是否已经同步为最新密码哈希

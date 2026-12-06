@@ -1,0 +1,272 @@
+{{define "content"}}
+<div class="page-header">
+  <div class="page-header-left">
+    <h1>服务配置</h1>
+    <span class="tag-mono">v{{.Form.Version}}</span>
+    <span class="status-badge-soft {{if eq (statusTone .ValidationStatus) "is-warn"}}is-warn{{else if eq (statusTone .ValidationStatus) "is-danger"}}is-danger{{end}}" data-config-status-pill>
+      <span class="status-inline {{statusTone .ValidationStatus}}">{{statusLabel .ValidationMessage}}</span>
+    </span>
+  </div>
+  <div class="page-header-actions">
+    <div class="segmented" data-seg-id="cfg-view" role="tablist" aria-label="配置视图切换">
+      <button class="seg-btn {{if not .DiffText}}is-active{{end}}" type="button" role="tab" aria-selected="{{if not .DiffText}}true{{else}}false{{end}}" data-cfg-tab="form">配置表单</button>
+      <button class="seg-btn {{if .DiffText}}is-active{{end}}" type="button" role="tab" aria-selected="{{if .DiffText}}true{{else}}false{{end}}" data-cfg-tab="diff">
+        <span>Diff 对比</span>
+        <span class="mono" data-diff-tab-stats></span>
+      </button>
+    </div>
+  </div>
+</div>
+
+<div data-cfg-pane="form" {{if .DiffText}}hidden{{end}}>
+  <form method="post" action="/config/save" id="configForm" class="settings-wrap" data-config-form data-submit-feedback novalidate>
+    <input type="hidden" name="csrfToken" value="{{.CSRFToken}}">
+
+    <section class="settings-group stagger-item" style="--stagger: 0;">
+      <div class="settings-group-head">
+        <h2 class="settings-group-title">网络与监听</h2>
+      </div>
+
+      <div class="setting-row">
+        <label class="setting-label" for="bindAddress">
+          <span>监听端点</span>
+          <button type="button" class="help-tip" aria-label="监听端点说明" data-tip="依次为绑定网卡地址（0.0.0.0 表示全网卡）、端口（1–65535）与传输协议。">?</button>
+        </label>
+        <div class="setting-control">
+          <div class="compound-input">
+            <input id="bindAddress" name="bindAddress" type="text" class="mono" value="{{.Form.BindAddress}}" placeholder="0.0.0.0" aria-label="监听地址">
+            <span class="compound-sep">:</span>
+            <input id="port" name="port" type="number" min="1" max="65535" class="mono" value="{{.Form.Port}}" aria-label="监听端口">
+            <span class="compound-divider" aria-hidden="true"></span>
+            <select id="protocol" name="protocol" aria-label="传输协议">
+              <option value="udp" {{if eq .Form.Protocol "udp"}}selected{{end}}>UDP</option>
+              <option value="tcp-server" {{if eq .Form.Protocol "tcp-server"}}selected{{end}}>TCP Server</option>
+              <option value="tcp" {{if eq .Form.Protocol "tcp"}}selected{{end}}>TCP</option>
+            </select>
+          </div>
+          <span class="field-error"></span>
+        </div>
+      </div>
+
+      <div class="setting-row">
+        <label class="setting-label" for="network">
+          <span>虚拟子网</span>
+          <button type="button" class="help-tip" aria-label="虚拟子网说明" data-tip="对应 OpenVPN server 指令，填写网段与掩码，如 10.8.0.0 255.255.255.0。">?</button>
+        </label>
+        <div class="setting-control">
+          <input id="network" name="network" type="text" class="mono" value="{{.Form.Network}}" placeholder="10.8.0.0 255.255.255.0">
+          <span class="field-error"></span>
+        </div>
+      </div>
+    </section>
+
+    <section class="settings-group stagger-item" style="--stagger: 1;">
+      <div class="settings-group-head">
+        <h2 class="settings-group-title">路由与 DNS</h2>
+      </div>
+
+      <div class="setting-row">
+        <label class="setting-label" for="dnsServers">
+          <span>推送 DNS</span>
+          <button type="button" class="help-tip" aria-label="推送 DNS 说明" data-tip="多个 DNS 服务器以英文逗号分隔，自动生成 dhcp-option DNS 指令。">?</button>
+        </label>
+        <div class="setting-control">
+          <input id="dnsServers" name="dnsServers" type="text" class="mono" value="{{.Form.DNSServers}}" placeholder="1.1.1.1, 8.8.8.8">
+        </div>
+      </div>
+
+      <div class="setting-row">
+        <label class="setting-label" for="pushRoutes">
+          <span>推送内网路由</span>
+          <button type="button" class="help-tip" aria-label="推送路由说明" data-tip="英文逗号分隔的目标网段与掩码，关闭全局默认网关时作为分流路由生效。">?</button>
+        </label>
+        <div class="setting-control">
+          <input id="pushRoutes" name="pushRoutes" type="text" class="mono" value="{{.Form.PushRoutes}}" placeholder="10.20.0.0 255.255.0.0">
+        </div>
+      </div>
+
+      <div class="setting-row">
+        <span class="setting-label">
+          <span>全局默认网关</span>
+          <button type="button" class="help-tip" aria-label="全局网关说明" data-tip="开启后推送 redirect-gateway def1 bypass-dhcp；关闭则仅代理上方内网路由。">?</button>
+        </span>
+        <div class="setting-control">
+          <label class="toggle-switch" for="redirectGateway">
+            <input id="redirectGateway" type="checkbox" name="redirectGateway" value="true" {{if .Form.RedirectGateway}}checked{{end}}>
+            <span data-redirect-label>{{if .Form.RedirectGateway}}已开启（全局出口）{{else}}已关闭（仅内网分流）{{end}}</span>
+          </label>
+        </div>
+      </div>
+    </section>
+
+    <details class="settings-group stagger-item" style="--stagger: 2;" data-cfg-adv>
+      <summary class="settings-group-head">
+        <span class="settings-group-title">
+          <span class="chev-ico">{{icon "chevron-down"}}</span>
+          <span>安全与高阶参数</span>
+        </span>
+        <span class="settings-summary-meta" data-adv-summary>{{.Form.TLSMode}} · {{.Form.DataCiphers}} · {{.Form.Auth}} · {{.Form.Keepalive}}</span>
+      </summary>
+
+      <div class="setting-row">
+        <label class="setting-label" for="tlsMode">控制通道 TLS</label>
+        <div class="setting-control">
+          <select id="tlsMode" name="tlsMode">
+            <option value="tls-crypt" {{if eq .Form.TLSMode "tls-crypt"}}selected{{end}}>tls-crypt（加密并认证）</option>
+            <option value="tls-auth" {{if eq .Form.TLSMode "tls-auth"}}selected{{end}}>tls-auth（仅签名认证）</option>
+            <option value="none" {{if eq .Form.TLSMode "none"}}selected{{end}}>none（不启用）</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="setting-row">
+        <label class="setting-label" for="cipher">加密套件与摘要</label>
+        <div class="setting-control">
+          <div class="form-grid" style="gap: 10px;">
+            <input id="cipher" name="cipher" type="text" class="mono" value="{{.Form.DataCiphers}}" placeholder="AES-256-GCM:AES-128-GCM" aria-label="数据通道加密算法">
+            <input id="auth" name="auth" type="text" class="mono" value="{{.Form.Auth}}" placeholder="SHA256" aria-label="HMAC 认证摘要">
+          </div>
+        </div>
+      </div>
+
+      <div class="setting-row">
+        <label class="setting-label" for="keepalive">
+          <span>Keepalive 心跳</span>
+          <button type="button" class="help-tip" aria-label="Keepalive 说明" data-tip="格式为「探测间隔 超时秒数」，如 10 120。">?</button>
+        </label>
+        <div class="setting-control">
+          <input id="keepalive" name="keepalive" type="text" class="mono" value="{{.Form.Keepalive}}" placeholder="10 120">
+          <span class="field-error"></span>
+        </div>
+      </div>
+
+      <div class="setting-row">
+        <label class="setting-label" for="ccdPath">CCD 与日志路径</label>
+        <div class="setting-control">
+          <div class="form-grid" style="gap: 10px;">
+            <input id="ccdPath" name="ccdPath" type="text" class="mono" value="{{.Form.CCDPath}}" aria-label="CCD 目录">
+            <input id="logPath" name="logPath" type="text" class="mono" value="{{.Form.LogPath}}" aria-label="日志文件路径">
+          </div>
+        </div>
+      </div>
+
+      <div class="setting-row">
+        <label class="setting-label" for="rawExtra">
+          <span>附加指令</span>
+          <button type="button" class="help-tip" aria-label="附加指令说明" data-tip="每行一条 OpenVPN 原生指令；自动拦截 client-connect、up、down、plugin 等高危外部钩子。">?</button>
+        </label>
+        <div class="setting-control">
+          <textarea id="rawExtra" name="rawExtra" placeholder="explicit-exit-notify 1">{{.Form.RawExtra}}</textarea>
+          <span class="field-error"></span>
+        </div>
+      </div>
+    </details>
+
+    <noscript>
+      <div class="form-actions">
+        <button class="btn" type="submit" formaction="/config/preview">预览 Diff</button>
+        <button class="btn" type="submit">存草稿</button>
+        <button class="btn btn-primary" type="submit" formaction="/config/apply">保存并应用</button>
+      </div>
+    </noscript>
+  </form>
+
+  <section class="section-block stagger-item" style="--stagger: 3; max-width: 900px; margin-top: -48px; padding-bottom: 72px;">
+    <div class="section-head">
+      <h2 class="section-title">历史版本</h2>
+    </div>
+    <div class="table-card">
+      {{if .Versions}}
+      <div class="table-wrap">
+        <table class="data-table">
+          <colgroup>
+            <col style="width: 11%;"><col style="width: 13%;"><col style="width: 36%;"><col style="width: 14%;"><col style="width: 18%;"><col style="width: 8%;">
+          </colgroup>
+          <thead>
+            <tr>
+              <th>版本</th>
+              <th>状态</th>
+              <th>变更摘要</th>
+              <th>操作人</th>
+              <th>时间</th>
+              <th class="col-actions">操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            {{range .Versions}}
+            <tr>
+              <td class="col-nowrap mono"><strong>v{{.VersionNo}}</strong></td>
+              <td class="col-nowrap">
+                {{if .Applied}}
+                <span class="status-inline is-ok">已应用</span>
+                {{else}}
+                <span class="status-inline is-warn">草稿</span>
+                {{end}}
+              </td>
+              <td><span class="cell-ellipsis mono" title="{{.DiffSummary}}">{{.DiffSummary}}</span></td>
+              <td class="col-nowrap">@{{.CreatedBy}}</td>
+              <td class="col-nowrap mono">{{fmtTime .CreatedAt}}</td>
+              <td class="col-actions">
+                <form class="inline-form" method="post" action="/config/rollback/{{.ID}}" data-confirm="确认将 server.conf 回滚至 v{{.VersionNo}}？" data-submit-feedback>
+                  <input type="hidden" name="csrfToken" value="{{$.CSRFToken}}">
+                  <button class="icon-btn" type="submit" title="回滚至 v{{.VersionNo}}" aria-label="回滚至 v{{.VersionNo}}">
+                    {{icon "rotate-ccw"}}
+                  </button>
+                </form>
+              </td>
+            </tr>
+            {{end}}
+          </tbody>
+        </table>
+      </div>
+      {{else}}
+      <div class="empty-state">
+        <span class="empty-icon">{{icon "inbox"}}</span>
+        <span class="empty-title">暂无历史版本</span>
+      </div>
+      {{end}}
+    </div>
+  </section>
+</div>
+
+<div class="settings-wrap" data-cfg-pane="diff" {{if not .DiffText}}hidden{{end}}>
+  <div data-diff-container>
+    {{if .DiffText}}
+    <div class="diff-box">
+      <div class="diff-toolbar">
+        <div class="section-head-left">
+          <span class="mono">server.conf</span>
+          <div class="diff-stats" data-diff-stats></div>
+        </div>
+        <button class="icon-btn" type="button" data-copy-diff title="复制 Diff" aria-label="复制 Diff">
+          <span data-copy-icon>{{icon "copy"}}</span>
+        </button>
+      </div>
+      <div class="diff-lines" data-diff-viewer>{{.DiffText}}</div>
+    </div>
+    {{else}}
+    <div class="table-card">
+      <div class="empty-state" data-diff-empty>
+        <span class="empty-icon">{{icon "code"}}</span>
+        <span class="empty-title">正在准备变更预览</span>
+        <p class="empty-desc">修改表单参数后将实时对比与当前 server.conf 的行级差异</p>
+      </div>
+    </div>
+    {{end}}
+  </div>
+</div>
+
+<!-- Frosted Floating Unsaved Bar -->
+<div class="dirty-bar" data-dirty-bar data-dirty-indicator role="region" aria-label="未保存配置变更">
+  <div class="dirty-bar-info">
+    <span class="dirty-dot"></span>
+    <span data-dirty-count-label>已修改参数</span>
+  </div>
+  <div class="dirty-bar-actions">
+    <button type="button" class="btn-dark-ghost" data-discard-config>放弃</button>
+    <button type="button" class="btn-dark-ghost" data-ajax-preview>查看 Diff</button>
+    <button type="submit" form="configForm" formaction="/config/save" class="btn-dark-ghost">存草稿</button>
+    <button type="submit" form="configForm" formaction="/config/apply" class="btn btn-sm btn-primary" data-apply-config>保存并应用</button>
+  </div>
+</div>
+{{end}}

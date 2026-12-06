@@ -1,0 +1,49 @@
+{{define "content"}}
+<div class="login-wrap">
+  <div class="login-card">
+    <div class="login-head">
+      <div class="brand">
+        <span class="brand-mark">{{icon "shield"}}</span>
+        <span class="brand-name" style="font-size: 15.5px;">OpenVPN Admin</span>
+      </div>
+      <span class="status-badge-soft {{if eq (statusTone .TLSMode) "is-warn"}}is-warn{{end}}">
+        <span class="status-inline {{if eq (statusTone .TLSMode) "is-ok"}}is-live{{else}}{{statusTone .TLSMode}}{{end}}">{{statusLabel .TLSMode}}</span>
+      </span>
+    </div>
+
+    {{range .Flashes}}
+    <div class="flash flash-{{.Type}}" style="margin-top: 0;" role="{{if eq .Type "error"}}alert{{else}}status{{end}}">
+      <span>{{.Message}}</span>
+      <button class="icon-btn" type="button" data-dismiss-flash title="关闭提示" aria-label="关闭提示">{{icon "close"}}</button>
+    </div>
+    {{end}}
+
+    <form method="post" action="/auth/login" class="login-form" data-login-form data-submit-feedback novalidate>
+      <input type="hidden" name="csrfToken" value="{{.CSRFToken}}">
+      <div class="field">
+        <label for="username">账号</label>
+        <input id="username" type="text" name="username" autocomplete="username" autofocus required value="{{.Username}}" placeholder="输入用户名">
+        <span class="field-error"></span>
+      </div>
+      <div class="field">
+        <label for="password">密码</label>
+        <div class="input-group">
+          <input id="password" type="password" name="password" autocomplete="current-password" required placeholder="输入密码">
+          <div class="input-addons">
+            <button class="icon-btn" type="button" data-toggle-password="password" title="显示密码" aria-label="显示密码">
+              {{icon "eye"}}
+            </button>
+          </div>
+        </div>
+        <span class="field-error"></span>
+      </div>
+      <div class="header-meta">与 OpenVPN 客户端登录密码相同</div>
+      <button class="btn btn-primary" style="width: 100%; margin-top: 2px;" type="submit">
+        <span>登录控制台</span>
+      </button>
+    </form>
+  </div>
+
+  <div class="login-foot">{{.Version}} · {{.DatabaseDriver}} · {{.InstanceName}}</div>
+</div>
+{{end}}

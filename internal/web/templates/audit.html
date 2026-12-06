@@ -1,0 +1,188 @@
+{{define "content"}}
+<div class="page-header">
+  <div class="page-header-left">
+    <h1>审计与会话</h1>
+    <span class="status-badge-soft">
+      <span class="status-inline {{if gt (len .OnlineSessions) 0}}is-live{{else}}is-ok{{end}}">在线 {{len .OnlineSessions}}</span>
+    </span>
+    <span class="tag-mono">审计 <span data-audit-visible-count>{{len .AuditLogs}}</span> / {{len .AuditLogs}}</span>
+  </div>
+  <div class="page-header-actions">
+    <a class="icon-btn is-keycap" href="/audit" data-refresh-btn title="刷新数据" aria-label="刷新数据">{{icon "refresh"}}</a>
+  </div>
+</div>
+
+<div class="split-band stagger-item" style="--stagger: 0;" id="sessions">
+  <section class="surface-box">
+    <div class="surface-box-head">
+      <h2 class="section-title">在线会话</h2>
+      <span class="tag-mono">{{len .OnlineSessions}}</span>
+    </div>
+    {{if .OnlineSessions}}
+    <div class="table-wrap">
+      <table class="data-table">
+        <colgroup>
+          <col style="width: 24%;"><col style="width: 26%;"><col style="width: 36%;"><col style="width: 14%;">
+        </colgroup>
+        <thead>
+          <tr>
+            <th>用户</th>
+            <th>虚拟 IP</th>
+            <th class="col-num">发送 / 接收</th>
+            <th class="col-actions">操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          {{range .OnlineSessions}}
+          <tr>
+            <td class="col-nowrap" title="来源 {{.RemoteAddress}} · 上线 {{fmtTime .ConnectedAt}}">
+              <strong>@{{.Username}}</strong>
+            </td>
+            <td>
+              <button class="inline-copy" type="button" data-copy="{{.VirtualAddress}}" title="复制虚拟 IP" aria-label="复制虚拟 IP">
+                <span class="inline-copy-text">{{.VirtualAddress}}</span>
+                <span data-copy-icon>{{icon "copy"}}</span>
+              </button>
+            </td>
+            <td class="col-num mono">{{bytesHuman .BytesOut}} / {{bytesHuman .BytesIn}}</td>
+            <td class="col-actions">
+              <form class="inline-form" method="post" action="/audit/sessions/{{.Username}}/disconnect" data-confirm="确认断开 @{{.Username}} 的连接？" data-submit-feedback>
+                <input type="hidden" name="csrfToken" value="{{$.CSRFToken}}">
+                <button class="icon-btn is-danger" type="submit" title="断开 @{{.Username}}" aria-label="断开 {{.Username}}">
+                  {{icon "unplug"}}
+                </button>
+              </form>
+            </td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+    {{else}}
+    <div class="empty-state">
+      <span class="empty-icon">{{icon "inbox"}}</span>
+      <span class="empty-title">暂无在线会话</span>
+    </div>
+    {{end}}
+  </section>
+
+  <section class="surface-box">
+    <div class="surface-box-head">
+      <h2 class="section-title">认证拦截</h2>
+    </div>
+    <div class="surface-box-body">
+      {{if .AuthFailures}}
+      <div class="alert-strip-list">
+        {{range .AuthFailures}}
+        <div class="alert-strip is-danger">
+          <strong>@{{.ActorUsername}} · {{.Summary}}</strong>
+          <span class="mono">{{.RemoteAddr}} · {{fmtTime .CreatedAt}}</span>
+        </div>
+        {{end}}
+      </div>
+      {{else}}
+      <div class="empty-state" style="padding: 20px;">
+        <span class="empty-icon">{{icon "check"}}</span>
+        <span class="empty-title">暂无拦截记录</span>
+      </div>
+      {{end}}
+    </div>
+  </section>
+</div>
+
+<div class="toolbar stagger-item" style="--stagger: 1; margin-top: 8px;">
+  <div class="segmented" data-seg-id="audit-cat" role="tablist" aria-label="审计事件分类">
+    <button class="seg-btn is-active" type="button" role="tab" aria-selected="true" data-audit-cat="all">全部</button>
+    <button class="seg-btn" type="button" role="tab" aria-selected="false" data-audit-cat="auth.,vpn.">认证</button>
+    <button class="seg-btn" type="button" role="tab" aria-selected="false" data-audit-cat="user.">账号</button>
+    <button class="seg-btn" type="button" role="tab" aria-selected="false" data-audit-cat="config.">配置</button>
+    <button class="seg-btn" type="button" role="tab" aria-selected="false" data-audit-cat="session.">会话</button>
+    <button class="seg-btn" type="button" role="tab" aria-selected="false" data-audit-cat="profile.">连接包</button>
+  </div>
+
+  <div class="toolbar-right">
+    <div class="search-box">
+      <span class="search-ico">{{icon "search"}}</span>
+      <input type="search" data-audit-filter placeholder="搜索主体、事件或 IP...">
+      <button class="icon-btn search-clear" type="button" data-clear-audit-search hidden title="清空搜索" aria-label="清空搜索">{{icon "close"}}</button>
+    </div>
+  </div>
+</div>
+
+<div class="table-card stagger-item" style="--stagger: 2;">
+  {{if .AuditLogs}}
+  <div class="table-wrap">
+    <table class="data-table min-w-audit">
+      <colgroup>
+        <col style="width: 16%;"><col style="width: 12%;"><col style="width: 18%;"><col style="width: 16%;"><col style="width: 32%;"><col style="width: 6%;">
+      </colgroup>
+      <thead>
+        <tr>
+          <th>时间</th>
+          <th>主体</th>
+          <th>事件</th>
+          <th>来源 IP</th>
+          <th>摘要</th>
+          <th class="col-actions">详情</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{range .AuditLogs}}
+        <tr
+          class="audit-row"
+          data-audit-row
+          data-audit-id="{{.ID}}"
+          data-audit-action="{{.ActionType}}"
+          data-audit-search="{{.ActorUsername}} {{.ActorRole}} {{.ActionType}} {{.TargetType}} {{.RemoteAddr}} {{.Summary}} {{.DetailsJSON}}">
+          <td class="col-nowrap mono">{{fmtTime .CreatedAt}}</td>
+          <td class="col-nowrap" title="{{.ActorRole}}">@{{.ActorUsername}}</td>
+          <td class="col-nowrap mono">{{.ActionType}}</td>
+          <td class="col-nowrap mono">{{.RemoteAddr}}</td>
+          <td><span class="cell-ellipsis" title="{{.Summary}}">{{.Summary}}</span></td>
+          <td class="col-actions">
+            {{if and .DetailsJSON (ne .DetailsJSON "{}")}}
+            <button class="icon-btn" type="button" data-toggle-details="{{.ID}}" aria-expanded="false" title="展开详情" aria-label="展开详情">
+              {{icon "chevron-down"}}
+            </button>
+            {{end}}
+          </td>
+        </tr>
+        {{if and .DetailsJSON (ne .DetailsJSON "{}")}}
+        <tr class="audit-detail-row" data-audit-detail-for="{{.ID}}" hidden>
+          <td colspan="6">
+            <div class="audit-detail-panel" data-raw-json="{{.DetailsJSON}}">
+              <div class="audit-detail-head">
+                <span class="mono">事件详情 · {{.ActionType}}</span>
+                <div class="row-actions">
+                  <button class="tbl-text-btn" type="button" data-audit-mode-toggle style="color: var(--text-secondary);">JSON</button>
+                  <button class="icon-btn" type="button" data-copy="{{.DetailsJSON}}" title="复制 JSON" aria-label="复制 JSON">
+                    <span data-copy-icon>{{icon "copy"}}</span>
+                  </button>
+                </div>
+              </div>
+              <dl class="audit-kv" data-audit-kv-view></dl>
+              <pre class="audit-json-pre" data-audit-json-view hidden>{{.DetailsJSON}}</pre>
+            </div>
+          </td>
+        </tr>
+        {{end}}
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+
+  <div data-audit-pager></div>
+
+  <div class="empty-state" data-audit-filter-empty hidden>
+    <span class="empty-icon">{{icon "search"}}</span>
+    <span class="empty-title">无匹配审计记录</span>
+    <button class="btn btn-sm" type="button" data-reset-audit-filter>{{icon "rotate-ccw"}}<span>重置筛选</span></button>
+  </div>
+  {{else}}
+  <div class="empty-state">
+    <span class="empty-icon">{{icon "inbox"}}</span>
+    <span class="empty-title">暂无审计日志</span>
+  </div>
+  {{end}}
+</div>
+{{end}}

@@ -1,245 +1,104 @@
-# OpenVPN Admin 部署说明
+# OpenVPN Admin 部署与运维指南
 
-本文档说明当前仓库支持的两种部署方式：
+本文档介绍 OpenVPN Admin 重构版（Go 1.27 单二进制架构）的生产部署形态、相对数据目录规划、SQLite / MySQL 5.7 数据库配置、反向代理安全加固与日常运维流程。
 
-1. **默认一体化 Docker 模式**：同时运行 `openvpn-admin` 与 `openvpn`
-2. **Legacy Host 模式**：宿主机已安装 OpenVPN，仅容器化 `openvpn-admin`
+## 1. 部署设计原则与目录布局
 
-默认推荐第一种。
+`deployments/` 目录为完全自包含的生产部署目录（可直接随发行包分发或独立拷贝至目标主机运行），遵循两项核心原则：
 
-## 1. 默认部署形态
+1. **纯远端官方镜像（零本地 `build`）**：`docker-compose.yml` 与 `docker-compose.host.yml` 均直接拉取推送至 GitHub Container Registry 的官方多架构镜像（`ghcr.io/mr-monkeyray/openvpn-admin:latest` 与 `ghcr.io/mr-monkeyray/openvpn-admin-openvpn:latest`，配置 `pull_policy: always`），无需在目标服务器安装源码或构建环境。
+2. **纯相对路径挂载（零 Docker 命名 `volumes`）**：所有配置文件、证书密钥、运行套接字、数据库文件与日志均挂载在 `deployments/` 下的相对子目录中，便于直观查看、权限审计与增量备份：
 
-默认 `docker-compose.yml` 会启动两个服务：
+```text
+deployments/
+├── docker-compose.yml              # 默认一体化编排（openvpn + openvpn-admin，可选 --profile mysql）
+├── docker-compose.host.yml         # 宿主机已有 OpenVPN 场景的仅管理面板编排
+├── configs/
+│   ├── config.example.yaml         # 配置模板
+│   └── config.yaml                 # 实际运行配置文件（挂载为容器只读 :ro）
+└── data/
+    ├── admin/                      # 应用数据目录（app.db、auth-cache.db、exports/ 客户端配置包）
+    ├── logs/                       # 管理端运行日志目录
+    ├── mysql/                      # 可选容器化 MySQL 5.7 数据目录（仅 --profile mysql 使用）
+    └── openvpn/
+        ├── server/                 # server.conf、ca.crt、server.crt、server.key、tls-crypt.key、ccd/
+        ├── scripts/                # 自动注入的 auth_verify 认证包装脚本
+        └── run/                    # OpenVPN Unix 管理套接字 server-management.sock
+```
 
-- `openvpn-admin`
-  - 提供 Web UI、用户管理、审计日志、配置编辑、客户端下载配置导出
-- `openvpn`
-  - 提供实际 OpenVPN 服务进程，并通过 `auth-user-pass-verify` 使用认证缓存
+## 2. 宿主机前置检查
 
-共享卷如下：
-
-- `openvpn_server`
-  - 保存 `server.conf`、证书、密钥、状态/日志文件
-- `openvpn_scripts`
-  - 保存 `auth_verify` 认证脚本
-- `openvpn_run`
-  - 保存 management Unix socket
-- `app_data`
-  - 保存 `app.db`、`auth-cache.db`、导出配置等应用数据
-- `app_logs`
-  - 保存应用日志目录
-
-## 2. 宿主机前置条件
-
-一体化模式要求宿主机具备：
-
-1. 已安装 `Docker` 与 `Docker Compose`
-2. 宿主机内核已启用 `tun`
-3. 容器可访问 `/dev/net/tun`
-4. 已放通对外 VPN 端口，默认 `1194/udp`
-
-可先检查：
+一体化模式下需确认宿主机已启用 `tun` 内核模块并放通 VPN 监听端口（默认 `1194/udp`）：
 
 ```bash
-ls -l /dev/net/tun
+ls -l /dev/net/tun || sudo modprobe tun
 docker compose version
 ```
 
-如果 `/dev/net/tun` 不存在，可先在宿主机加载：
+## 3. 初始化相对目录与配置
+
+进入 `deployments/` 目录创建相对数据目录并复制配置文件：
 
 ```bash
-sudo modprobe tun
+cd deployments
+mkdir -p data/admin data/logs data/openvpn/server data/openvpn/scripts data/openvpn/run
+cp configs/config.example.yaml configs/config.yaml
+
+# openvpn-admin 容器固定以非特权用户 1000:1000 运行，需确保应用数据与日志目录具备写权限：
+chown -R 1000:1000 data/admin data/logs
 ```
 
-## 3. 环境变量
+> 注意：`openvpn` 容器启动入口（`docker-entrypoint.sh`）在保留服务端私钥 `server.key` 为严格 `0600 (root:root)` 权限的同时，会自动将 `data/openvpn/server`、`server.conf`、`tls-crypt.key` 与 `data/openvpn/run` 的属组设为 `1000`，从而让 `1000:1000` 运行的 `openvpn-admin` 在相对目录绑定挂载下安全读写 `server.conf` 并导出客户端配置包。
 
-复制模板：
+### 3.1 使用 SQLite（默认）
 
-```bash
-cp .env.example .env
+保持 `deployments/configs/config.yaml` 中默认配置即可：
+
+```yaml
+database:
+  driver: "sqlite"
+  sqlite:
+    path: "/app/data/app.db"
+    busy_timeout: 5s
 ```
 
-至少应检查这些变量：
+### 3.2 使用外部或容器化 MySQL 5.7
 
-- `APP_BASE_URL`
-- `SESSION_SECRET`
-- `CSRF_SECRET`
-- `INIT_ADMIN_USERNAME`
-- `INIT_ADMIN_PASSWORD`
-- `TRUST_PROXY`
-- `SESSION_COOKIE_NAME`
-- `OVPN_INSTANCE_NAME`
-- `OVPN_PORT`
-- `OVPN_PROTO`
-- `OVPN_PUBLIC_HOST`
-- `OVPN_AUTO_INIT`
-- `OVPN_SERVER_NETWORK`
-- `OVPN_SERVER_CONF_PATH`
-- `OVPN_AUTH_SCRIPT_PATH`
-- `OVPN_MGMT_SOCKET`
+- **接入外部 MySQL 5.7 实例**：先在目标 MySQL 5.7 上执行 `scripts/mysql57-init.sql` 创建 `utf8mb4_unicode_ci` 数据库与最小权限账号，随后在 `configs/config.yaml` 中设置 `database.driver: "mysql"` 并填入外部实例地址（宿主机数据库可填 `"host.docker.internal"`）。
+- **启用内置容器化 MySQL 5.7**：创建 `mkdir -p data/mysql`，在 `configs/config.yaml` 中设置 `database.driver: "mysql"` 与 `database.mysql.host: "mysql"`，启动时附加 `--profile mysql`。
 
-关键变量说明：
+> YAML 配置解析器强制校验未知字段并禁止显式填写 `null` 值；不需要自定义的可选配置项请保持注释状态。
 
-- `OVPN_PUBLIC_HOST`
-  - 生成客户端配置时，作为 `.ovpn` 的 `remote` 主机名来源
-- `OVPN_SERVER_CONF_PATH`
-  - Web UI 读写的 OpenVPN 服务端配置路径
-- `OVPN_AUTH_SCRIPT_PATH`
-  - OpenVPN `auth-user-pass-verify` 使用的脚本路径
-- `OVPN_MGMT_SOCKET`
-  - Web UI 展示的 management socket 路径
-- `TRUST_PROXY`
-  - 反向代理部署时必须与代理跳数匹配，常见单层代理可设为 `1`
-- `SESSION_COOKIE_NAME`
-  - 自定义会话 Cookie 名称，避免使用默认名称
+## 4. 生产环境安全基线
 
-生产环境中务必替换：
+当 `environment: "production"` 时，服务启动前会强制校验以下条件（可通过 `docker compose run --rm openvpn-admin -config /etc/openvpn-admin/config.yaml -preflight` 预检）：
 
-- `SESSION_SECRET`
-- `CSRF_SECRET`
-- `INIT_ADMIN_PASSWORD`
+1. `server.base_url` 必须以 `https://` 开头；
+2. `security.session_secret` 长度不少于 32 字符且非默认示例值；
+3. `security.bootstrap_admin_password` 长度不少于 8 字符且非默认示例密码；
+4. `server.trust_proxy` 必须设为 `true`（配合前置 HTTPS 反向代理透传 `X-Forwarded-For` / `X-Forwarded-Proto`）。
 
-并确保：
-
-- `APP_BASE_URL` 在生产环境必须使用 `https://`
-- 管理端必须放在受信任反向代理之后，并正确设置 `TRUST_PROXY`
-- 首次登录后立即轮换初始管理员密码
-
-## 4. 首次启动
-
-执行：
+## 5. 启动、配置变更与滚动升级
 
 ```bash
-docker compose up -d --build
-```
+# 在 deployments/ 目录下启动一体化服务（自动从 GHCR 拉取最新镜像）
+docker compose up -d openvpn openvpn-admin
 
-当前 Compose 编排会：
-
-1. 构建 `openvpn-admin` 镜像
-2. 构建 `docker/openvpn/Dockerfile` 对应的 `openvpn` 镜像
-3. 挂载共享卷供两侧读写同一份 OpenVPN 资产和应用数据
-4. 启动后由应用在首次访问时初始化数据库与默认配置
-
-首次访问时：
-
-1. 打开 `APP_BASE_URL`
-2. 使用 `INIT_ADMIN_USERNAME` / `INIT_ADMIN_PASSWORD` 登录
-3. 登录后尽快修改初始管理员密码
-
-## 5. 运行期行为
-
-当前实现下，Web UI 负责：
-
-- 管理用户
-- 同步认证缓存
-- 读取、预览、保存、应用 `server.conf`
-- 生成客户端配置并记录导出条目
-
-当前实现下，修改配置后**不会**在 UI 内直接重启 OpenVPN 服务；
-运维仍需手工执行：
-
-```bash
-docker compose restart openvpn
-```
-
-查看运行状态可使用：
-
-```bash
+# 查看运行与健康检查状态
 docker compose ps
-docker compose logs openvpn --tail=100
-docker compose logs openvpn-admin --tail=100
+
+# 在 Web 控制台修改并应用 server.conf 后重启 openvpn 容器使其生效
+docker compose restart openvpn
+
+# 滚动拉取新版本镜像并升级
+docker compose pull
+docker compose up -d
 ```
 
-部署前后可额外执行最小自检：
+## 6. 备份说明
 
-```bash
-pnpm preflight
-pnpm healthcheck
-```
+得益于纯相对目录设计，只需直接归档备份 `deployments/` 下的相对目录即可：
 
-- `pnpm preflight` 适合在发布前检查关键环境变量和生产约束
-- `pnpm healthcheck` 适合在服务启动后验证 `/health` 是否返回正常结果
-
-## 6. 数据与备份建议
-
-至少备份以下内容：
-
-- `app_data` 卷中的 `app.db`、`auth-cache.db`、导出产物
-- `openvpn_server` 卷中的 `server.conf`、`ca.crt`、`server.crt`、`server.key`
-- `openvpn_scripts` 卷中的认证脚本
-- `app_logs` 中需要保留的日志
-
-推荐升级流程：
-
-```bash
-docker compose down
-docker compose up -d --build
-```
-
-## 7. HTTPS 与反向代理建议
-
-建议在 `openvpn-admin` 前放置反向代理负责 TLS 终止。
-
-最低建议：
-
-- 管理端仅通过 HTTPS 暴露
-- 反向代理透传 `X-Forwarded-Proto`
-- 配置 `TRUST_PROXY`，其值需与真实代理层数一致
-- 仅允许可信网段或来源 IP 访问管理端
-- 为管理端开启 HSTS，并避免把后台直接暴露到公网
-
-当前应用在生产环境会拒绝以下高风险配置：
-
-- `APP_BASE_URL` 仍是 `http://`
-- 缺少 `SESSION_SECRET`
-- 缺少 `INIT_ADMIN_PASSWORD`
-- 未启用 `TRUST_PROXY`
-
-## 8. 常见问题
-
-### 8.1 `openvpn` 容器启动失败
-
-- 检查 `/dev/net/tun` 是否存在
-- 检查容器是否已授予 `NET_ADMIN`
-- 查看 `docker compose logs openvpn`
-
-### 8.2 用户能登录 UI，但 VPN 认证失败
-
-- 检查 `app_data` 中 `auth-cache.db` 是否已更新
-- 检查 `openvpn_scripts` 中 `auth_verify` 是否存在且可执行
-- 查看 `docker compose logs openvpn` 的认证失败日志
-
-### 8.3 导出的 `.ovpn` 无法连接
-
-- 检查 `OVPN_PUBLIC_HOST` 是否正确
-- 检查 `openvpn_server` 中是否存在 `ca.crt` 与 `tls-crypt.key`
-- 检查 OpenVPN 服务端监听端口/协议是否与导出配置一致
-- 修改配置后是否已执行 `docker compose restart openvpn`
-
-## 9. Legacy Host 模式
-
-如果宿主机已经运行 OpenVPN，可使用：
-
-```bash
-docker compose -f docker-compose.host.yml up -d --build
-```
-
-该模式会把宿主机目录映射进容器，典型包括：
-
-- `${HOST_OPENVPN_SERVER_DIR:-/etc/openvpn/server}`
-- `${HOST_OPENVPN_SCRIPTS_DIR:-/etc/openvpn/scripts}`
-- `${HOST_OPENVPN_RUN_DIR:-/run/openvpn}`
-- `${HOST_APP_DATA_DIR:-/var/lib/openvpn-admin}`
-- `${HOST_APP_LOG_DIR:-/var/log/openvpn-admin}`
-- `${HOST_WRAPPER_PATH:-/usr/local/bin/openvpn-admin-wrapper}`
-
-适合已有 OpenVPN 服务、仅想补充 Web 管理面的场景。
-
-## 10. 验收清单
-
-- 新机器可直接执行 `docker compose up -d --build`
-- `openvpn` 容器可绑定 `${OVPN_PORT}/${OVPN_PROTO}`
-- `openvpn-admin` 可创建用户并同步认证缓存
-- 导出的 `.ovpn` 包含真实 `ca` 与 `tls-crypt` 内容
-- 配置修改后可通过重启 `openvpn` 服务生效
-- `docker-compose.host.yml` 仍可用于宿主机 OpenVPN 模式
+- `deployments/configs/config.yaml`
+- `deployments/data/admin/`（SQLite 模式下包含 `app.db`、`auth-cache.db` 与 `exports/`；MySQL 5.7 模式下请额外对数据库执行 `mysqldump --single-transaction openvpn_admin`）
+- `deployments/data/openvpn/server/`（包含 PKI 根证书、服务端证书私钥与 `server.conf`）

@@ -1,9 +1,24 @@
-node_modules/
-.omx/
+# Compiled binaries and release artifacts
+bin/
+dist/
+coverage.out
+coverage.html
 
-data/*.db
-data/*.conf
-data/exports/
-
+# Runtime state and local deployment configuration
+data/
+logs/
+deployments/data/
+deployments/configs/config.yaml
+*.db
+*.db-shm
+*.db-wal
+*.ovpn
+*.zip
 .env
+
+# Editor and OS files
 .DS_Store
+.idea/
+.vscode/
+*.swp
+*~

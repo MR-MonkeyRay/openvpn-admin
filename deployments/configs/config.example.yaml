@@ -1,0 +1,83 @@
+# OpenVPN Admin — 服务端配置模板
+# 使用方式：复制为正式配置文件并按实际部署环境修改：
+#   cp deployments/configs/config.example.yaml deployments/configs/config.yaml
+# 注意：禁止将配置项显式设置为 null；无需覆盖的可选配置请保持注释状态以使用内置默认值。
+
+# 运行环境模式（可选值："development" | "production"）
+# 生产模式下将强制校验 HTTPS 访问地址、32 位以上会话密钥、非默认初始密码与 TRUST_PROXY。
+environment: "production"
+
+server:
+  # HTTP 监听网卡地址（"0.0.0.0" 监听所有网卡，"127.0.0.1" 仅限本机反向代理访问）
+  host: "0.0.0.0"
+  # HTTP 监听端口（取值范围：1–65535）
+  port: 3000
+  # 外部访问根地址（生产环境必须使用 https://）
+  base_url: "https://vpn-admin.example.com"
+  # 是否信任前置反向代理透传的 X-Forwarded-For / X-Real-IP 请求头
+  trust_proxy: true
+  read_header_timeout: 5s
+  read_timeout: 15s
+  write_timeout: 15s
+  idle_timeout: 60s
+  shutdown_timeout: 10s
+
+database:
+  # 主业务数据库驱动（必选其一："sqlite" | "mysql"；完整兼容 SQLite 与 MySQL 5.7+）
+  driver: "sqlite"
+
+  # 当 driver 为 "sqlite" 时生效
+  sqlite:
+    path: "/app/data/app.db"
+    busy_timeout: 5s
+
+  # 当 driver 为 "mysql" 时生效（原生兼容 MySQL 5.7 InnoDB utf8mb4 与严格 SQL 模式）
+  mysql:
+    host: "127.0.0.1"
+    port: 3306
+    name: "openvpn_admin"
+    user: "openvpn_admin"
+    password: "change_me_strong_db_password"
+    tls: "false"
+    max_open_conns: 25
+    max_idle_conns: 10
+    conn_max_lifetime: 15m
+    connect_timeout: 5s
+    read_timeout: 10s
+    write_timeout: 10s
+    # 如需直接指定完整 go-sql-driver/mysql DSN，可取消下方注释：
+    # dsn: "openvpn_admin:password@tcp(127.0.0.1:3306)/openvpn_admin?charset=utf8mb4&collation=utf8mb4_unicode_ci&allowNativePasswords=true"
+
+auth_cache:
+  # 是否同步维护供 OpenVPN 容器只读挂载校验的独立 SQLite 认证快照
+  enabled: true
+  path: "/app/data/auth-cache.db"
+
+security:
+  # HMAC 会话与 CSRF 签名密钥（生产环境请替换为至少 32 字符的高熵随机字符串）
+  session_secret: "replace-with-at-least-32-bytes-of-high-entropy-secret"
+  session_cookie_name: "openvpn_admin.sid"
+  session_ttl: 12h
+  # 登录接口单 IP 令牌桶限流保护
+  login_rate_limit_enabled: true
+  login_rate_limit_rps: 2.0
+  login_rate_limit_burst: 10
+  # 首次启动时的引导管理员账号与密码（生产环境请务必替换为强密码并在首次登录后修改）
+  bootstrap_admin_username: "admin"
+  bootstrap_admin_password: "ChangeMeStrongAdmin!2026"
+
+openvpn:
+  instance_name: "server"
+  # 客户端导出 .ovpn 配置中使用的默认公网域名或 IP
+  public_host: "vpn.example.com"
+  port: 1194
+  proto: "udp"
+  server_network: "10.8.0.0 255.255.255.0"
+  server_conf_path: "/mnt/openvpn/server/server.conf"
+  auth_script_path: "/etc/openvpn/scripts/auth_verify"
+  management_socket: "/mnt/openvpn/run/server-management.sock"
+  status_path: "/mnt/openvpn/server/openvpn-status.log"
+  log_path: "/mnt/openvpn/server/openvpn.log"
+  export_dir: "/app/data/exports"
+  wrapper_path: "/usr/local/bin/openvpn-admin-wrapper"
+  backup_retention_count: 20
