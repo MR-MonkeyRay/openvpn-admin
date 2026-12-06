@@ -8,6 +8,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/MR-MonkeyRay/openvpn-admin/internal/model"
 )
 
 func TestNewRendererAndLoginRender(t *testing.T) {
@@ -33,5 +35,41 @@ func TestNewRendererAndLoginRender(t *testing.T) {
 	}
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "tok_test") {
 		t.Errorf("Render(login.html) status=%d, missing token", rec.Code)
+	}
+}
+
+func TestViewHelpers(t *testing.T) {
+	if got := shortHash("abcdef"); got != "abcdef" {
+		t.Errorf("shortHash(short) = %q, want %q", got, "abcdef")
+	}
+	if got := shortHash("0123456789abcdef"); got != "0123456789ab" {
+		t.Errorf("shortHash(long) = %q, want %q", got, "0123456789ab")
+	}
+	if got := shortHash(""); got != "—" {
+		t.Errorf("shortHash(empty) = %q, want %q", got, "—")
+	}
+
+	sessions := []model.VPNSession{
+		{BytesIn: 1024, BytesOut: 2048},
+		{BytesIn: 512, BytesOut: 1024},
+	}
+	if got := sumSessionBytesIn(sessions); got != 1536 {
+		t.Errorf("sumSessionBytesIn = %d, want 1536", got)
+	}
+	if got := sumSessionBytesOut(sessions); got != 3072 {
+		t.Errorf("sumSessionBytesOut = %d, want 3072", got)
+	}
+
+	if got := formatProfileFormat(model.FormatInlineOVPN); got != ".ovpn" {
+		t.Errorf("formatProfileFormat(inline_ovpn) = %q, want .ovpn", got)
+	}
+	if got := statusTone("active"); got != "is-ok" {
+		t.Errorf("statusTone(active) = %q, want is-ok", got)
+	}
+	if got := statusLabel("running"); got != "运行中" {
+		t.Errorf("statusLabel(running) = %q, want 运行中", got)
+	}
+	if !strings.HasPrefix(avatarTone("alice"), "av-") {
+		t.Errorf("avatarTone(alice) = %q, want av-*", avatarTone("alice"))
 	}
 }
