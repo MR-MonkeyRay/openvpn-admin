@@ -1,6 +1,8 @@
 // Copyright 2026 OpenVPN Admin Authors
 // SPDX-License-Identifier: MIT
 
+// Package handler implements HTTP security middleware, Web console controllers,
+// and versioned JSON REST API endpoints for OpenVPN Admin.
 package handler
 
 import (
@@ -59,13 +61,13 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("GET /health", h.handleHealth)
 	mux.Handle("GET /public/", http.StripPrefix("/public/", h.staticServer))
 
-	// Root & Web authentication routes.
+	// Root and Web authentication routes.
 	mux.HandleFunc("GET /{$}", h.handleRoot)
 	mux.HandleFunc("GET /login", h.handleLoginPage)
 	mux.HandleFunc("POST /auth/login", h.requireCSRF(h.handleWebLogin))
 	mux.HandleFunc("POST /auth/logout", h.requireCSRF(h.handleWebLogout))
 
-	// Web administrator views & actions.
+	// Web administrator views and actions.
 	mux.HandleFunc("GET /dashboard", h.requireAdmin(h.handleDashboardPage))
 	mux.HandleFunc("GET /config", h.requireAdmin(h.handleConfigPage))
 	mux.HandleFunc("POST /config/preview", h.requireAdmin(h.requireCSRF(h.handleWebConfigPreview)))
@@ -553,7 +555,7 @@ func (h *Handler) handleWebMeChangePassword(w http.ResponseWriter, r *http.Reque
 	http.Redirect(w, r, "/login", http.StatusFound)
 }
 
-// --- JSON REST API Handlers ---
+// JSON REST API handlers.
 
 func (h *Handler) handleAPICSRF(w http.ResponseWriter, r *http.Request) {
 	tok := h.ensureCSRFToken(w, r)
@@ -878,7 +880,7 @@ func (h *Handler) handleAPIListAuditLogs(w http.ResponseWriter, r *http.Request)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "auditLogs": logs})
 }
 
-// --- Helper routines ---
+// Request parsing and response helpers.
 
 func (h *Handler) setSessionCookie(w http.ResponseWriter, sess *model.Session) {
 	maxAge := int(time.Until(sess.ExpiresAt).Seconds())

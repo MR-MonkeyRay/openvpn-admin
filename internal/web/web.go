@@ -33,8 +33,8 @@ type Renderer struct {
 	pages map[string]*template.Template
 }
 
-// svgIcons stores trusted 24x24 crisp stroke-based Lucide-style SVG icons
-// unified at stroke-width="1.75" across the Web console.
+// svgIcons maps icon names to trusted 24x24 stroke-based Lucide SVG markup
+// standardized at stroke-width="1.75".
 var svgIcons = map[string]template.HTML{
 	"shield":           `<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>`,
 	"dashboard":        `<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>`,

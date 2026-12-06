@@ -51,7 +51,7 @@ func NewSQLite(path string, busyTimeout time.Duration) (*SQLStore, error) {
 	if err != nil {
 		return nil, fmt.Errorf("open sqlite %q: %w", path, err)
 	}
-	// Serialize concurrent writers cleanly inside a single Go process.
+	// Restrict the pool to a single connection to avoid SQLITE_BUSY contention.
 	db.SetMaxOpenConns(1)
 	db.SetMaxIdleConns(1)
 	db.SetConnMaxLifetime(0)
@@ -326,7 +326,7 @@ func (s *SQLStore) UpdateUser(ctx context.Context, id string, patch UserPatch, u
 	return current, nil
 }
 
-// RecordWebLogin updates last_web_login_at without altering VPN login metrics.
+// RecordWebLogin updates last_web_login_at and updated_at for user id.
 func (s *SQLStore) RecordWebLogin(ctx context.Context, id string, at time.Time) error {
 	ts := formatTime(at)
 	res, err := s.db.ExecContext(
@@ -343,7 +343,7 @@ func (s *SQLStore) RecordWebLogin(ctx context.Context, id string, at time.Time) 
 	return nil
 }
 
-// RecordVPNLogin updates last_vpn_login_at when an OpenVPN session authenticates.
+// RecordVPNLogin updates last_vpn_login_at and updated_at for user id.
 func (s *SQLStore) RecordVPNLogin(ctx context.Context, id string, at time.Time) error {
 	ts := formatTime(at)
 	res, err := s.db.ExecContext(
@@ -817,7 +817,7 @@ func (s *SQLStore) upsertAuthCacheTx(ctx context.Context, tx *sql.Tx, user *mode
 		           expires_at = excluded.expires_at,
 		           exported_at = excluded.exported_at`
 	case DialectMySQL:
-		// VALUES(col) is the canonical upsert reference syntax across MySQL 5.7+.
+		// Use VALUES(col) rather than row aliases for MySQL 5.7 compatibility.
 		query = `INSERT INTO auth_cache (user_id, username, password_hash, status, expires_at, exported_at)
 		         VALUES (?, ?, ?, ?, ?, ?)
 		         ON DUPLICATE KEY UPDATE

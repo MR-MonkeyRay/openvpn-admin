@@ -22,7 +22,7 @@ func TestNewRendererAndLoginRender(t *testing.T) {
 	err = r.Render(rec, http.StatusOK, "login.html", map[string]any{
 		"PageTitle":      "登录",
 		"ActiveNav":      "login",
-		"Version":        "v0.2.0",
+		"Version":        "v0.2.1",
 		"InstanceName":   "server",
 		"DatabaseDriver": "sqlite",
 		"TLSMode":        "https",

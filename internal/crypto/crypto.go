@@ -68,9 +68,8 @@ func HashPassword(password string) (string, error) {
 	), nil
 }
 
-// VerifyPassword checks password against an Argon2id encoded hash in constant
-// time. Malformed hashes return (false, nil) rather than leaking internal
-// parsing errors to callers.
+// VerifyPassword reports whether password matches storedHash in constant time.
+// Empty inputs, oversized passwords, or malformed hashes return false.
 func VerifyPassword(password, storedHash string) bool {
 	if len(password) == 0 || len(password) > maxPasswordBytes || storedHash == "" {
 		return false
@@ -158,7 +157,8 @@ func VerifySignedValue(signed, secret string) (string, bool) {
 	return value, true
 }
 
-// ConstantTimeEqual compares two strings in constant time.
+// ConstantTimeEqual reports whether two non-empty strings are equal in constant
+// time. It returns false immediately if either string is empty.
 func ConstantTimeEqual(a, b string) bool {
 	if a == "" || b == "" {
 		return false

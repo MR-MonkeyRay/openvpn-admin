@@ -36,7 +36,7 @@
 
   <div class="table-card stagger-item" style="--stagger: 1;">
     {{if .Users}}
-    <!-- Default Compact Table View -->
+    <!-- Table view -->
     <div class="user-view-table table-wrap">
       <table class="data-table min-w-users">
         <colgroup>
@@ -134,7 +134,7 @@
       </table>
     </div>
 
-    <!-- Optional Card Grid View -->
+    <!-- Card grid view -->
     <div class="user-card-list">
       {{range .Users}}
       <article
@@ -286,7 +286,7 @@
   </div>
 </section>
 
-<!-- Centered Create / Edit Account Modal -->
+<!-- Create / edit user modal -->
 <div
   class="modal-overlay"
   id="user-editor"
@@ -369,7 +369,7 @@
   </div>
 </div>
 
-<!-- Dedicated Reset Password Modal -->
+<!-- Reset password modal -->
 <div class="modal-overlay" data-reset-pw-modal hidden role="dialog" aria-modal="true" aria-labelledby="resetPwTitle">
   <div class="modal-dialog">
     <div class="modal-head">

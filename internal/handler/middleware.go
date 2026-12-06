@@ -1,8 +1,6 @@
 // Copyright 2026 OpenVPN Admin Authors
 // SPDX-License-Identifier: MIT
 
-// Package handler implements HTTP security middleware, Web console controllers,
-// and versioned JSON REST API endpoints for OpenVPN Admin.
 package handler
 
 import (

@@ -61,8 +61,8 @@ type UpdateUserInput struct {
 	NewPassword  string
 }
 
-// ConfigPreview holds the before/after text and unified diff of a candidate
-// OpenVPN server configuration.
+// ConfigPreview holds the before/after text and line-level LCS diff of a
+// candidate OpenVPN server configuration.
 type ConfigPreview struct {
 	BeforeText string `json:"beforeText"`
 	AfterText  string `json:"afterText"`
@@ -462,8 +462,8 @@ func (svc *Service) ReadConfigForm(ctx context.Context) (openvpn.ConfigForm, err
 	return parsed.ToForm(verLabel), nil
 }
 
-// PreviewConfig validates form and computes the unified diff against the
-// current server.conf file without modifying disk state.
+// PreviewConfig validates form and computes a line-level LCS diff against the
+// active server.conf without writing the candidate changes to disk.
 func (svc *Service) PreviewConfig(form openvpn.ConfigForm) (ConfigPreview, error) {
 	if err := openvpn.ValidateForm(form); err != nil {
 		return ConfigPreview{}, err
