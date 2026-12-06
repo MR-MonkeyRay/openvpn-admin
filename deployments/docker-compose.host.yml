@@ -2,6 +2,7 @@ name: openvpn-admin-host
 
 # 宿主机已部署 OpenVPN 场景的仅管理面板容器编排（直接拉取 GHCR 镜像，无本地 build，应用数据采用相对路径挂载）
 # 快速启动步骤（在 deployments/ 目录下执行）：
+#   sudo install -m 0755 ../scripts/openvpn-admin-wrapper.sh /usr/local/bin/openvpn-admin-wrapper
 #   mkdir -p data/admin data/logs
 #   cp configs/config.example.yaml configs/config.yaml
 #   chown -R 1000:1000 data/admin data/logs
