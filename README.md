@@ -59,7 +59,7 @@ openvpn-admin/
 │   └── openvpn-admin-wrapper.sh   # 宿主机 systemd / openvpn --test-parse 受控包装脚本
 ├── .env.example                   # 环境变量覆盖示例
 ├── Makefile                       # 代码格式化校验、静态检查、测试与构建快捷入口
-└── VERSION                        # 语义化版本管理文件（单一事实源，当前 v0.2.0）
+└── VERSION                        # 语义化版本管理文件（单一事实源，当前 v0.2.1）
 ```
 
 ## 快速部署
@@ -147,7 +147,7 @@ make package
 
 ## 版本管理与 CI/CD 流水线
 
-- **版本单一事实源**：根目录 [`VERSION`](VERSION) 文件维护当前语义化版本号（如 `v0.2.0`），在二进制构建 `-ldflags`、Docker OCI 镜像标签及 GitHub Release 中自动同步。
+- **版本单一事实源**：根目录 [`VERSION`](VERSION) 文件维护当前语义化版本号（如 `v0.2.1`），在二进制构建 `-ldflags`、Docker OCI 镜像标签及 GitHub Release 中自动同步。
 - **GitHub Actions 流水线（[`.github/workflows/ci.yml`](.github/workflows/ci.yml)）**：
   1. **非 `main` 分支及 Pull Request（如 `develop`、`feature/*`）**：仅运行 `check-and-test` 基础质量门禁（校验 `VERSION` 格式、`gofmt -s`、`go vet`、`shellcheck`、拉起真实 `mysql:5.7` 服务容器运行 SQLite + MySQL 5.7 双库单元/集成测试，以及双二进制编译冒烟测试），不触发打标或制品推送。
   2. **`main` 分支**：在 `check-and-test` 全部通过后运行 `release-and-publish`，自动幂等检查远端是否已存在对应 `VERSION` 的 Git Tag、GitHub Release 归档包以及 GHCR 多架构镜像（`ghcr.io/mr-monkeyray/openvpn-admin` 与 `ghcr.io/mr-monkeyray/openvpn-admin-openvpn`）：

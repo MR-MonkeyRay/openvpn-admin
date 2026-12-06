@@ -14,7 +14,7 @@ import (
 )
 
 // DefaultVersion is the fallback semantic version when linker flags are unset.
-const DefaultVersion = "v0.2.0"
+const DefaultVersion = "v0.2.1"
 
 // Linker-overridable variables populated via -ldflags "-X ...".
 var (
