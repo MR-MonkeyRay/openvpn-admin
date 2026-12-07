@@ -90,7 +90,7 @@ type MySQLConfig struct {
 }
 
 // FormatDSN builds a MySQL 5.7 compatible go-sql-driver/mysql DSN string.
-// When DSN is explicitly provided, it is returned verbatim.
+// When DSN is non-empty after trimming whitespace, the trimmed DSN is returned.
 func (m MySQLConfig) FormatDSN() string {
 	if strings.TrimSpace(m.DSN) != "" {
 		return strings.TrimSpace(m.DSN)
@@ -139,23 +139,24 @@ type SecurityConfig struct {
 // OpenVPNConfig configures paths and network defaults for the managed OpenVPN
 // server instance and client profile exports.
 type OpenVPNConfig struct {
-	InstanceName         string `yaml:"instance_name"`
-	PublicHost           string `yaml:"public_host"`
-	Port                 int    `yaml:"port"`
-	Proto                string `yaml:"proto"`
-	ServerNetwork        string `yaml:"server_network"`
-	ServerConfPath       string `yaml:"server_conf_path"`
-	AuthScriptPath       string `yaml:"auth_script_path"`
-	ManagementSocket     string `yaml:"management_socket"`
-	StatusPath           string `yaml:"status_path"`
-	LogPath              string `yaml:"log_path"`
-	ExportDir            string `yaml:"export_dir"`
+	InstanceName     string `yaml:"instance_name"`
+	PublicHost       string `yaml:"public_host"`
+	Port             int    `yaml:"port"`
+	Proto            string `yaml:"proto"`
+	ServerNetwork    string `yaml:"server_network"`
+	ServerConfPath   string `yaml:"server_conf_path"`
+	AuthScriptPath   string `yaml:"auth_script_path"`
+	ManagementSocket string `yaml:"management_socket"`
+	StatusPath       string `yaml:"status_path"`
+	LogPath          string `yaml:"log_path"`
+	ExportDir        string `yaml:"export_dir"`
+	// WrapperPath is reserved for host-side wrapper script integration.
 	WrapperPath          string `yaml:"wrapper_path"`
 	BackupRetentionCount int    `yaml:"backup_retention_count"`
 }
 
 // DefaultRemoteHost resolves the client-facing VPN hostname, falling back to
-// the hostname parsed from baseURL when PublicHost is unset.
+// the hostname parsed from baseURL and finally "vpn.example.com".
 func (o OpenVPNConfig) DefaultRemoteHost(baseURL string) string {
 	if strings.TrimSpace(o.PublicHost) != "" {
 		return strings.TrimSpace(o.PublicHost)
@@ -166,7 +167,7 @@ func (o OpenVPNConfig) DefaultRemoteHost(baseURL string) string {
 	return "vpn.example.com"
 }
 
-// Default returns a safe baseline configuration suitable for local development.
+// Default returns the baseline configuration for local development.
 func Default() Config {
 	return Config{
 		Environment: "development",
@@ -234,8 +235,8 @@ func Default() Config {
 	}
 }
 
-// Load reads an optional YAML file at path, applies environment overrides from
-// os.Environ, and validates all resulting settings. If path is empty, only
+// Load reads an optional YAML file at path, applies environment overrides via
+// os.LookupEnv, and validates all resulting settings. If path is empty, only
 // defaults and environment variables are used.
 func Load(path string) (Config, error) {
 	return LoadWithEnv(path, os.LookupEnv)

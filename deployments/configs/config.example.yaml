@@ -1,20 +1,22 @@
-# OpenVPN Admin — 服务端配置模板
-# 使用方式：复制为正式配置文件并按实际部署环境修改：
+# OpenVPN Admin 服务端配置模板
+# 使用方法：
 #   cp deployments/configs/config.example.yaml deployments/configs/config.yaml
-# 注意：禁止将配置项显式设置为 null；无需覆盖的可选配置请保持注释状态以使用内置默认值。
+# 解析约束：
+#   1. 启用 KnownFields 严格校验，未知字段将直接报错退出；
+#   2. 严禁将任何键显式设为 null、~ 或留空（如 key:），无需覆盖的可选项请保持注释状态。
 
-# 运行环境模式（可选值："development" | "production"）
-# 生产模式下将强制校验 HTTPS 访问地址、32 位以上会话密钥、非默认初始密码与 TRUST_PROXY。
+# 运行环境标识：设为 "production"（不区分大小写）时强制校验 HTTPS base_url、
+# >=32 字符会话密钥、>=8 字符非弱默认初始密码及 trust_proxy=true；其他值（如 "development"）按非生产模式运行。
 environment: "production"
 
 server:
-  # HTTP 监听网卡地址（"0.0.0.0" 监听所有网卡，"127.0.0.1" 仅限本机反向代理访问）
+  # HTTP 监听地址（"0.0.0.0" 监听全部网卡，"127.0.0.1" 仅限本机访问）
   host: "0.0.0.0"
-  # HTTP 监听端口（取值范围：1–65535）
+  # HTTP 监听端口（1–65535）
   port: 3000
-  # 外部访问根地址（生产环境必须使用 https://）
+  # 外部访问根 URL：决定 Secure Cookie 与 HSTS 响应头是否启用（生产模式必须以 https:// 开头）
   base_url: "https://vpn-admin.example.com"
-  # 是否信任前置反向代理透传的 X-Forwarded-For / X-Real-IP 请求头
+  # 是否信任前置反向代理透传的 X-Forwarded-For / X-Real-IP 以提取真实客户端 IP（生产模式必须为 true）
   trust_proxy: true
   read_header_timeout: 5s
   read_timeout: 15s
@@ -23,21 +25,23 @@ server:
   shutdown_timeout: 10s
 
 database:
-  # 主业务数据库驱动（必选其一："sqlite" | "mysql"；完整兼容 SQLite 与 MySQL 5.7+）
+  # 主数据库驱动："sqlite" | "mysql"
   driver: "sqlite"
 
-  # 当 driver 为 "sqlite" 时生效
+  # SQLite 配置（driver: "sqlite" 时生效）
   sqlite:
     path: "/app/data/app.db"
     busy_timeout: 5s
 
-  # 当 driver 为 "mysql" 时生效（原生兼容 MySQL 5.7 InnoDB utf8mb4 与严格 SQL 模式）
+  # MySQL 5.7+ 配置（driver: "mysql" 时生效）
   mysql:
+    # Compose --profile mysql 模式请改为 "mysql"；宿主机 MySQL 可填 "host.docker.internal"
     host: "127.0.0.1"
     port: 3306
     name: "openvpn_admin"
     user: "openvpn_admin"
     password: "change_me_strong_db_password"
+    # TLS 模式："false" | "true" | "skip-verify" | "preferred"
     tls: "false"
     max_open_conns: 25
     max_idle_conns: 10
@@ -45,39 +49,44 @@ database:
     connect_timeout: 5s
     read_timeout: 10s
     write_timeout: 10s
-    # 如需直接指定完整 go-sql-driver/mysql DSN，可取消下方注释：
-    # dsn: "openvpn_admin:password@tcp(127.0.0.1:3306)/openvpn_admin?charset=utf8mb4&collation=utf8mb4_unicode_ci&allowNativePasswords=true"
+    # 可选：显式指定完整 DSN。设置后直接采用该字符串，忽略上方 host/port/name/user/password/tls 与超时参数（连接池参数仍生效）：
+    # dsn: "openvpn_admin:password@tcp(127.0.0.1:3306)/openvpn_admin?charset=utf8mb4&collation=utf8mb4_unicode_ci&allowNativePasswords=true&sql_mode=%27STRICT_TRANS_TABLES%2CNO_ZERO_IN_DATE%2CNO_ZERO_DATE%2CERROR_FOR_DIVISION_BY_ZERO%2CNO_ENGINE_SUBSTITUTION%27"
 
 auth_cache:
-  # 是否同步维护供 OpenVPN 容器只读挂载校验的独立 SQLite 认证快照
+  # 是否同步维护供 OpenVPN 容器只读挂载（:ro）的 SQLite 认证快照（journal_mode=DELETE）
   enabled: true
   path: "/app/data/auth-cache.db"
 
 security:
-  # HMAC 会话与 CSRF 签名密钥（生产环境请替换为至少 32 字符的高熵随机字符串）
+  # HMAC-SHA256 会话与 CSRF 签名密钥（下方示例仅供配置预检通过，生产上线前必须替换为 >=32 字符随机高熵值）
   session_secret: "replace-with-at-least-32-bytes-of-high-entropy-secret"
   session_cookie_name: "openvpn_admin.sid"
   session_ttl: 12h
-  # 登录接口单 IP 令牌桶限流保护
+  # 登录接口单 IP 内存令牌桶限流（仅支持 YAML 配置）
   login_rate_limit_enabled: true
   login_rate_limit_rps: 2.0
   login_rate_limit_burst: 10
-  # 首次启动时的引导管理员账号与密码（生产环境请务必替换为强密码并在首次登录后修改）
+  # 首次启动且账号不存在时自动创建的初始管理员（生产上线前必须修改密码，并在首次登录后轮换）
   bootstrap_admin_username: "admin"
   bootstrap_admin_password: "ChangeMeStrongAdmin!2026"
 
 openvpn:
+  # 实例名称（用于控制台展示 openvpn-server@<instance_name>.service）
   instance_name: "server"
-  # 客户端导出 .ovpn 配置中使用的默认公网域名或 IP
+  # 导出客户端 .ovpn 默认连接的公网域名或 IP（设为空字符串 "" 或注释该键则回退解析 server.base_url 主机名）
   public_host: "vpn.example.com"
+  # 以下三项用于 server.conf 首次缺失时的初始化生成
   port: 1194
   proto: "udp"
   server_network: "10.8.0.0 255.255.255.0"
+  # 受管 OpenVPN 配置文件、状态文件与 Unix 管理套接字路径（对应容器内挂载点）
   server_conf_path: "/mnt/openvpn/server/server.conf"
   auth_script_path: "/etc/openvpn/scripts/auth_verify"
   management_socket: "/mnt/openvpn/run/server-management.sock"
   status_path: "/mnt/openvpn/server/openvpn-status.log"
   log_path: "/mnt/openvpn/server/openvpn.log"
   export_dir: "/app/data/exports"
+  # 宿主机受控包装脚本预留路径（服务端当前不自动调用该脚本）
   wrapper_path: "/usr/local/bin/openvpn-admin-wrapper"
+  # config_versions 表保留的最大历史快照数（>=1）
   backup_retention_count: 20

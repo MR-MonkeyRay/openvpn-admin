@@ -3,8 +3,8 @@
 # Copyright 2026 OpenVPN Admin Authors
 # SPDX-License-Identifier: MIT
 #
-# Unified build, multi-architecture release packaging, and container image
-# script adhering to the Google Shell Style Guide.
+# Build script for compiling static binaries, packaging Linux amd64/arm64
+# release tarballs, and building local container images.
 
 set -euo pipefail
 
@@ -162,9 +162,9 @@ build_release_packages() {
 }
 
 #######################################
-# Builds (and optionally pushes) container images for openvpn-admin and openvpn.
+# Builds (and optionally pushes) local single-arch container images.
 # Globals:
-#   REPO_ROOT, IMAGE_PREFIX, PUSH_IMAGES
+#   REPO_ROOT, DEFAULT_IMAGE_PREFIX, IMAGE_PREFIX, PUSH_IMAGES
 #######################################
 build_container_images() {
   local ver
@@ -209,6 +209,11 @@ build_container_images() {
   fi
 }
 
+#######################################
+# Dispatches the requested build subcommand.
+# Arguments:
+#   $1: Subcommand (build | package | images; defaults to build)
+#######################################
 main() {
   local subcmd="${1:-build}"
   case "${subcmd}" in

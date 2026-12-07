@@ -110,8 +110,9 @@ func QuerySessions(ctx context.Context, mgmtSocket, statusPath string) ([]model.
 }
 
 // DisconnectClient sends a "kill <commonName>" command over the OpenVPN Unix
-// management socket. If the socket does not exist in the current environment,
-// it returns (false, nil) so callers can still record the administrative request.
+// management socket and reports whether OpenVPN confirmed termination. When
+// mgmtSocket is empty, missing on disk, or reports no matching session, it
+// returns (false, nil).
 func DisconnectClient(ctx context.Context, mgmtSocket, commonName string) (bool, error) {
 	cleanCN := sanitizeManagementToken(commonName)
 	if cleanCN == "" {

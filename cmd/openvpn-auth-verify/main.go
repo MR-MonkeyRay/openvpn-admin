@@ -20,7 +20,8 @@ import (
 	"github.com/MR-MonkeyRay/openvpn-admin/internal/version"
 )
 
-// BSD sysexits.h exit status codes used for operational diagnostics.
+// Process exit codes: OpenVPN auth-user-pass-verify outcomes (0, 1) and BSD
+// sysexits.h diagnostic codes (64, 70).
 const (
 	exitSuccess  = 0
 	exitRejected = 1

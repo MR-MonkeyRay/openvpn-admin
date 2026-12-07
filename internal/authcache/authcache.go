@@ -1,9 +1,9 @@
 // Copyright 2026 OpenVPN Admin Authors
 // SPDX-License-Identifier: MIT
 
-// Package authcache synchronizes the standalone read-only SQLite authentication
-// cache consumed by OpenVPN's auth-user-pass-verify hook and validates client
-// credentials from either SQLite or MySQL 5.7+.
+// Package authcache synchronizes the standalone SQLite authentication snapshot
+// mounted read-only by OpenVPN's auth-user-pass-verify hook, and validates
+// client credentials against either SQLite or MySQL 5.7+.
 package authcache
 
 import (
@@ -51,6 +51,9 @@ func OpenSnapshotWriter(path string) (*SnapshotWriter, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
 		return nil, fmt.Errorf("create auth cache dir: %w", err)
 	}
+	// Use journal_mode(DELETE) instead of WAL so processes mounting the
+	// directory read-only (:ro) can query auth-cache.db without creating
+	// -wal/-shm sidecar files.
 	dsn := fmt.Sprintf("%s?_pragma=busy_timeout(5000)&_pragma=journal_mode(DELETE)&_pragma=synchronous(FULL)", path)
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
@@ -68,9 +71,6 @@ func OpenSnapshotWriter(path string) (*SnapshotWriter, error) {
 }
 
 // Init ensures the auth_cache table exists in the SQLite snapshot database.
-// Note: journal_mode(DELETE) is intentionally used instead of WAL so that
-// processes mounting the directory read-only (:ro) can query auth-cache.db
-// without requiring write access to create -wal/-shm sidecar files.
 func (w *SnapshotWriter) Init(ctx context.Context) error {
 	_, err := w.db.ExecContext(ctx, `
 		CREATE TABLE IF NOT EXISTS auth_cache (
@@ -214,7 +214,8 @@ func VerifyMySQLFile(ctx context.Context, dsn, credentialsFile string, now time.
 }
 
 // VerifyWithDB checks the credentials stored in credentialsFile against the
-// auth_cache table of db.
+// auth_cache table of db. Empty or malformed credential files return a
+// non-OK VerifyResult with model.ReasonInvalidPassword and a nil error.
 func VerifyWithDB(ctx context.Context, db *sql.DB, credentialsFile string, now time.Time) (VerifyResult, error) {
 	username, password, err := ReadCredentialsFile(credentialsFile)
 	if err != nil {

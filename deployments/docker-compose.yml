@@ -10,7 +10,7 @@ name: openvpn-admin
 #   chown -R 1000:1000 data/admin data/logs
 #   docker compose up -d openvpn openvpn-admin
 #
-# 如需启用容器化 MySQL 5.7（将 configs/config.yaml 中 database.driver 改为 "mysql"）：
+# 如需启用容器化 MySQL 5.7（将 configs/config.yaml 中 database.driver 改为 "mysql" 且 database.mysql.host 改为 "mysql"）：
 #   mkdir -p data/mysql
 #   docker compose --profile mysql up -d
 

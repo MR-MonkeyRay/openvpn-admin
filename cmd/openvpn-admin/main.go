@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 // The openvpn-admin command runs the OpenVPN Admin Web console and REST API
-// server, and provides built-in preflight, migration, and healthcheck modes.
+// server, and provides version, preflight, migration, and healthcheck modes.
 package main
 
 import (

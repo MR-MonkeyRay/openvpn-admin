@@ -16,7 +16,6 @@ import (
 func TestRunCLIModeFlags(t *testing.T) {
 	ctx := context.Background()
 
-	// -version
 	var verBuf bytes.Buffer
 	if err := run(ctx, []string{"-version"}, &verBuf); err != nil {
 		t.Fatalf("run(-version) error: %v", err)
@@ -25,7 +24,6 @@ func TestRunCLIModeFlags(t *testing.T) {
 		t.Errorf("run(-version) output = %q", verBuf.String())
 	}
 
-	// -preflight
 	var preBuf bytes.Buffer
 	if err := run(ctx, []string{"-preflight"}, &preBuf); err != nil {
 		t.Fatalf("run(-preflight) error: %v", err)
@@ -34,7 +32,7 @@ func TestRunCLIModeFlags(t *testing.T) {
 		t.Errorf("run(-preflight) output = %q, want 'preflight ok'", preBuf.String())
 	}
 
-	// -healthcheck against mock HTTP server
+	// Verify -healthcheck against a mock HTTP server.
 	mockHealth := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"status":"ok"}`))
@@ -46,7 +44,7 @@ func TestRunCLIModeFlags(t *testing.T) {
 		t.Fatalf("run(-healthcheck) error: %v", err)
 	}
 
-	// -migrate-only in isolated directory
+	// Verify -migrate-only in an isolated temporary directory.
 	dir := t.TempDir()
 	t.Setenv("APP_DB_PATH", filepath.Join(dir, "app.db"))
 	t.Setenv("AUTH_CACHE_DB_PATH", filepath.Join(dir, "auth-cache.db"))

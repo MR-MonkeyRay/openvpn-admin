@@ -38,7 +38,7 @@ type AuditFilter struct {
 	Limit      int
 }
 
-// Store defines the persistence contract shared across SQLite and MySQL 5.7.
+// Store defines the persistence contract shared across SQLite and MySQL 5.7+.
 type Store interface {
 	// Dialect returns the underlying SQL dialect ("sqlite" or "mysql").
 	Dialect() Dialect

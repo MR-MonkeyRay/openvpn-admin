@@ -147,7 +147,7 @@ func runStoreContractSuite(t *testing.T, s Store) {
 		t.Errorf("ListConfigVersions() after retention=2 got %+v", versions)
 	}
 
-	// Profile exports & download tracking.
+	// Profile exports and download tracking.
 	exp := &model.ProfileExport{
 		ID:           "exp_01",
 		UserID:       alice.ID,
@@ -169,7 +169,7 @@ func runStoreContractSuite(t *testing.T, s Store) {
 		t.Errorf("DownloadedAt = %v, want %v", marked.DownloadedAt, dlAt)
 	}
 
-	// Audit logs & failure count.
+	// Audit logs and failure count.
 	if err := s.CreateAuditLog(ctx, &model.AuditLog{
 		ID:            "aud_01",
 		ActorUsername: "mallory",

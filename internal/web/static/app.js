@@ -1,11 +1,13 @@
 /**
- * @fileoverview Interactive UX controller for the OpenVPN Admin Web console:
- * collapsible sidebar with sliding active indicator, sliding segmented thumbs
- * and underline tabs, spring-animated modals and command palette, inline
- * copy/refresh feedback, password generator and strength meter, field-level
- * validation, live tunnel telemetry SVG chart, sectioned config studio with
- * floating dirty bar and AJAX diff viewer, cross-column KV/JSON audit drawer,
- * and client-side table pagination.
+ * @license
+ * Copyright 2026 OpenVPN Admin Authors
+ * SPDX-License-Identifier: MIT
+ */
+
+/**
+ * @fileoverview Client-side UI controller for navigation, dialogs, form
+ * validation, live session telemetry, configuration diff preview, and table
+ * filtering/pagination.
  */
 
 'use strict';
@@ -61,10 +63,9 @@
   }
 
   /**
-   * Displays a compact, spring-animated toast notification for state mutations
-   * or errors (capped at 2 concurrent toasts).
-   * @param {string} message
-   * @param {string=} kind 'info' | 'error'
+   * Displays a transient toast notification (capped at 2 concurrent items).
+   * @param {string} message Notification text to display.
+   * @param {string=} kind Visual severity ('info' or 'error').
    */
   function showToast(message, kind = 'info') {
     const stack = document.querySelector('[data-toast-stack]');
@@ -97,9 +98,9 @@
   }
 
   /**
-   * Writes text to clipboard without triggering disruptive toasts.
-   * @param {string} text
-   * @return {!Promise<boolean>}
+   * Writes text to the system clipboard.
+   * @param {string} text Text to copy.
+   * @return {!Promise<boolean>} Whether the copy operation succeeded.
    */
   async function writeClipboardRaw(text) {
     if (!text) return false;
@@ -123,10 +124,10 @@
   }
 
   /**
-   * Copies text and animates an inline check icon on the trigger button.
-   * @param {!Element} btn
-   * @param {string} text
-   * @param {string=} restoreSvg
+   * Copies text and briefly swaps a check icon onto the trigger button.
+   * @param {!Element} btn Trigger button element.
+   * @param {string} text Text to copy.
+   * @param {string=} restoreSvg Optional SVG markup to restore after timeout.
    */
   async function triggerInlineCopy(btn, text, restoreSvg = INLINE_SVGS.copy) {
     const ok = await writeClipboardRaw(text);
@@ -155,9 +156,9 @@
   }
 
   /**
-   * Sets or clears an inline validation message directly below a field.
-   * @param {?Element} inputEl
-   * @param {string} message
+   * Sets or clears an inline validation error message below an input element.
+   * @param {?Element} inputEl Target form control.
+   * @param {string} message Error text, or empty string to clear.
    */
   function setFieldError(inputEl, message) {
     if (!inputEl) return;
@@ -182,9 +183,9 @@
   }
 
   /**
-   * Opens a modal overlay with spring transition and optional post-open callback.
-   * @param {?Element} modalEl
-   * @param {function()=} onOpened
+   * Opens a modal overlay and invokes an optional focus callback.
+   * @param {?Element} modalEl Modal root element.
+   * @param {function()=} onOpened Optional callback run on the next frame.
    */
   function openModalAnimated(modalEl, onOpened) {
     if (!modalEl) return;
@@ -196,9 +197,9 @@
   }
 
   /**
-   * Closes a modal overlay smoothly before setting hidden.
-   * @param {?Element} modalEl
-   * @param {?Element=} returnFocusEl
+   * Closes a modal overlay and optionally restores focus.
+   * @param {?Element} modalEl Modal root element.
+   * @param {?Element=} returnFocusEl Element to receive focus on close.
    */
   function closeModalAnimated(modalEl, returnFocusEl) {
     if (!modalEl || modalEl.hidden) return;
@@ -213,8 +214,8 @@
   }
 
   /**
-   * Syncs physical sliding thumb / underline geometry for segmented and tab bars.
-   * @param {ParentNode=} root
+   * Updates sliding thumb and underline offsets for segmented and tab bars.
+   * @param {(!Document|!Element)=} root Root node to scan.
    */
   function syncSlidingControls(root = document) {
     for (const seg of root.querySelectorAll('.segmented')) {
@@ -248,12 +249,12 @@
   }
 
   /**
-   * Renders reusable pagination footer markup.
-   * @param {!Element} mountEl
-   * @param {number} total
-   * @param {number} page
-   * @param {number} pageSize
-   * @param {function(number, number)} onChange
+   * Renders table pagination controls.
+   * @param {!Element} mountEl Container element.
+   * @param {number} total Total filtered item count.
+   * @param {number} page Current 1-based page index.
+   * @param {number} pageSize Items per page.
+   * @param {function(number, number)} onChange Callback receiving (page, size).
    */
   function renderPager(mountEl, total, page, pageSize, onChange) {
     if (!mountEl) return;
@@ -353,7 +354,7 @@
       });
     }
 
-    // Login inline validation
+    // Validate login fields inline.
     const loginForm = document.querySelector('[data-login-form]');
     if (loginForm) {
       const userEl = loginForm.querySelector('#username');
@@ -433,7 +434,7 @@
       window.requestAnimationFrame(() => positionNavIndicator(true));
     }
 
-    // Mobile drawer
+    // Toggle mobile navigation drawer.
     const sidebar = document.querySelector('[data-sidebar]');
     const backdrop = document.querySelector('[data-sidebar-backdrop]');
     const toggleBtn = document.querySelector('[data-toggle-sidebar]');
@@ -556,9 +557,8 @@
   }
 
   /**
-   * Initializes accessible confirmation dialog (focusing Cancel by default).
-   * Returns an imperative helper so other controllers can invoke it.
-   * @return {function(string, function(), string=)}
+   * Initializes the confirmation dialog (focusing Cancel by default).
+   * @return {function(string, function(), string=)} Imperative prompt helper.
    */
   function initConfirmModal() {
     const modal = document.querySelector('[data-confirm-modal]');
@@ -629,9 +629,9 @@
   }
 
   /**
-   * Evaluates password entropy on a 0..4 scale.
-   * @param {string} val
-   * @return {{score: number, label: string}}
+   * Scores password strength on a 0..4 heuristic scale.
+   * @param {string} val Candidate password.
+   * @return {{score: number, label: string}} Numeric score and localized label.
    */
   function evaluatePasswordStrength(val) {
     if (!val) return {score: 0, label: '未输入'};
@@ -650,8 +650,8 @@
   }
 
   /**
-   * Generates a cryptographically random 16-character strong password.
-   * @return {string}
+   * Generates a 16-character password using window.crypto.getRandomValues.
+   * @return {string} Generated password string.
    */
   function generateStrongPassword() {
     const alphabet = 'abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789!@#$%&*-_';
@@ -726,9 +726,9 @@
   }
 
   /**
-   * Builds a smooth cubic Bezier SVG path from {x, y} points.
-   * @param {!Array<{x: number, y: number}>} pts
-   * @return {string}
+   * Builds a cubic Bezier SVG path string from {x, y} coordinates.
+   * @param {!Array<{x: number, y: number}>} pts Ordered coordinate list.
+   * @return {string} SVG path data string.
    */
   function buildSmoothSvgPath(pts) {
     if (!pts.length) return '';
@@ -940,11 +940,11 @@
   }
 
   /**
-   * Renders unified diff text into numbered, color-coded DOM rows.
-   * @param {!Element} viewerEl
-   * @param {string} rawDiff
-   * @param {?Element} statsEl
-   * @param {?Element=} tabStatsEl
+   * Renders line-level LCS diff text into numbered DOM rows.
+   * @param {!Element} viewerEl Diff output container.
+   * @param {string} rawDiff Line-level diff text prefixed with '  ', '+ ', '- '.
+   * @param {?Element} statsEl Summary badge element.
+   * @param {?Element=} tabStatsEl Optional secondary tab badge element.
    */
   function renderStructuredDiff(viewerEl, rawDiff, statsEl, tabStatsEl) {
     viewerEl.textContent = '';
@@ -989,9 +989,8 @@
   }
 
   /**
-   * Initializes sectioned config studio, dirty bar, inline validation, and
-   * on-demand AJAX diff preview on /config.
-   * @param {function(string, function(), string=)} askConfirm
+   * Initializes /config form dirty tracking, validation, and AJAX diff preview.
+   * @param {function(string, function(), string=)} askConfirm Confirmation helper.
    */
   function initConfigStudio(askConfirm) {
     const form = document.querySelector('[data-config-form]');
@@ -1255,7 +1254,7 @@
 
   /**
    * Initializes /users table/card view, search, segmented filter, pagination,
-   * centered Create/Edit Modal, and dedicated Reset Password Modal.
+   * user create/edit modal, and password reset modal.
    */
   function initUsersDirectory() {
     const container = document.querySelector('[data-users-container]');
@@ -1377,7 +1376,7 @@
 
     applyFilterAndPaging();
 
-    // User Create / Edit Modal
+    // User create and edit modal.
     const userModal = document.querySelector('[data-user-modal]');
     const userForm = document.querySelector('[data-user-modal-form]');
     const pwField = document.querySelector('[data-user-pw-field]');
@@ -1489,7 +1488,7 @@
       });
     }
 
-    // Dedicated Reset Password Modal
+    // Password reset modal.
     const resetModal = document.querySelector('[data-reset-pw-modal]');
     const resetForm = document.querySelector('[data-reset-pw-form]');
     const resetTitle = document.getElementById('resetPwTitle');
@@ -1539,8 +1538,8 @@
   }
 
   /**
-   * Initializes /audit category filter, search, cross-column KV/JSON detail
-   * drawer, and client-side pagination.
+   * Initializes /audit category filter, search, KV/JSON detail drawer, and
+   * client-side pagination.
    */
   function initAuditTimeline() {
     const rows = Array.from(document.querySelectorAll('[data-audit-row]'));
@@ -1641,7 +1640,7 @@
       });
     }
 
-    // Populate KV/JSON detail drawers on demand
+    // Populate KV/JSON detail drawers on demand.
     for (const btn of document.querySelectorAll('[data-toggle-details]')) {
       btn.addEventListener('click', () => {
         const id = btn.getAttribute('data-toggle-details') || '';
@@ -1706,7 +1705,7 @@
   }
 
   /**
-   * Initializes sliding underline tabs and password validation on /me/profile.
+   * Initializes tabs and password validation on /me/profile.
    */
   function initMeProfile() {
     const tabBtns = Array.from(document.querySelectorAll('[data-me-tab]'));

@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
-# Multi-architecture Dockerfile for the OpenVPN 2.6 server integrated with the
-# static Go openvpn-auth-verify authenticator (supports linux/amd64 & linux/arm64).
+# Multi-architecture Dockerfile for the OpenVPN server daemon integrated with
+# the static Go openvpn-auth-verify authenticator (linux/amd64 and linux/arm64).
 
 FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS builder
 
